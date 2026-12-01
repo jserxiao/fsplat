@@ -3,7 +3,8 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import {
   Server, Plus, Play, Square, Trash2, Save, Route, Code2,
   Settings, ChevronRight, ChevronDown, Send, Terminal,
-  Package, Globe, AlertCircle, CheckCircle2, Loader2, Copy, RefreshCw
+  Package, Globe, AlertCircle, CheckCircle2, Loader2, Copy, RefreshCw,
+  LayoutTemplate
 } from 'lucide-vue-next'
 import {
   GetApiServices, GetApiService, CreateApiService, UpdateApiService,
@@ -37,6 +38,73 @@ const newRoute = ref({
 })
 
 const methods = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH']
+
+// 接口模板
+const routeTemplates = [
+  {
+    label: 'GET - 返回 JSON',
+    method: 'GET',
+    path: '/api/hello',
+    desc: '返回简单 JSON',
+    handler: '// 返回 JSON 响应\n// 可用: w (http.ResponseWriter), r (*http.Request)\n// 可用: jsonResp(w, data), parseJSON(r)\njsonResp(w, map[string]interface{}{\n\t\"message\": \"Hello World\",\n\t\"success\": true,\n\t\"time\":    time.Now().Format(\"2006-01-02 15:04:05\"),\n})',
+  },
+  {
+    label: 'GET - 查询参数',
+    method: 'GET',
+    path: '/api/search',
+    desc: '读取 URL 查询参数',
+    handler: '// 从 URL 读取查询参数 ?q=keyword&page=1\nq := r.URL.Query().Get(\"q\")\npage := r.URL.Query().Get(\"page\")\nif q == \"\" {\n\tjsonResp(w, map[string]interface{}{\"error\": \"缺少参数 q\"}, http.StatusBadRequest)\n\treturn\n}\njsonResp(w, map[string]interface{}{\n\t\"query\":     q,\n\t\"page\":      page,\n\t\"results\":   []string{},\n\t\"success\":   true,\n})',
+  },
+  {
+    label: 'GET - 路径参数',
+    method: 'GET',
+    path: '/api/users/:id',
+    desc: '读取路径参数 :id',
+    handler: '// 路径参数 :id 会被解析到 r.URL.Path 中\n// 对于 /api/users/123，通过路径分割提取\nparts := strings.Split(strings.Trim(r.URL.Path, \"/\"), \"/\")\nid := \"\"\nif len(parts) >= 3 {\n\tid = parts[2]\n}\nif id == \"\" {\n\tjsonResp(w, map[string]interface{}{\"error\": \"缺少 ID\"}, http.StatusBadRequest)\n\treturn\n}\njsonResp(w, map[string]interface{}{\n\t\"id\":      id,\n\t\"name\":    \"用户\" + id,\n\t\"success\": true,\n})',
+  },
+  {
+    label: 'GET - 列表分页',
+    method: 'GET',
+    path: '/api/users',
+    desc: '分页列表',
+    handler: '// 分页参数 ?page=1&size=10\npageStr := r.URL.Query().Get(\"page\")\nsizeStr := r.URL.Query().Get(\"size\")\npage := 1\nsize := 10\nif pageStr != \"\" {\n\tpage, _ = strconv.Atoi(pageStr)\n}\nif sizeStr != \"\" {\n\tsize, _ = strconv.Atoi(sizeStr)\n}\n// 模拟数据\nusers := []map[string]interface{}{\n\t{\"id\": 1, \"name\": \"张三\"},\n\t{\"id\": 2, \"name\": \"李四\"},\n\t{\"id\": 3, \"name\": \"王五\"},\n}\njsonResp(w, map[string]interface{}{\n\t\"data\":       users,\n\t\"page\":       page,\n\t\"size\":       size,\n\t\"total\":      len(users),\n\t\"success\":    true,\n})',
+  },
+  {
+    label: 'POST - 接收 JSON',
+    method: 'POST',
+    path: '/api/users',
+    desc: '创建资源',
+    handler: '// 解析请求体 JSON\nbody, err := parseJSON(r)\nif err != nil {\n\tjsonResp(w, map[string]interface{}{\"error\": \"JSON 解析失败\"}, http.StatusBadRequest)\n\treturn\n}\nname := \"\"\nif v, ok := body[\"name\"]; ok {\n\tname = fmt.Sprintf(\"%v\", v)\n}\nif name == \"\" {\n\tjsonResp(w, map[string]interface{}{\"error\": \"缺少 name 字段\"}, http.StatusBadRequest)\n\treturn\n}\njsonResp(w, map[string]interface{}{\n\t\"id\":      time.Now().Unix(),\n\t\"name\":    name,\n\t\"message\": \"创建成功\",\n\t\"success\": true,\n}, http.StatusCreated)\n}',
+  },
+  {
+    label: 'POST - 表单提交',
+    method: 'POST',
+    path: '/api/login',
+    desc: '表单登录',
+    handler: '// 解析表单数据\nr.ParseForm()\nusername := r.FormValue(\"username\")\npassword := r.FormValue(\"password\")\nif username == \"\" || password == \"\" {\n\tjsonResp(w, map[string]interface{}{\n\t\t\"error\":   \"用户名和密码不能为空\",\n\t}, http.StatusBadRequest)\n\treturn\n}\n// 模拟验证\nif username == \"admin\" && password == \"123456\" {\n\tjsonResp(w, map[string]interface{}{\n\t\t\"token\":   \"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...\",\n\t\t\"message\": \"登录成功\",\n\t\t\"success\": true,\n\t})\n} else {\n\tjsonResp(w, map[string]interface{}{\n\t\t\"error\": \"用户名或密码错误\",\n\t}, http.StatusUnauthorized)\n}',
+  },
+  {
+    label: 'POST - 文件上传',
+    method: 'POST',
+    path: '/api/upload',
+    desc: '文件上传',
+    handler: '// 限制上传大小 10MB\nr.ParseMultipartForm(10 << 20)\nfile, header, err := r.FormFile(\"file\")\nif err != nil {\n\tjsonResp(w, map[string]interface{}{\"error\": \"未找到上传文件\"}, http.StatusBadRequest)\n\treturn\n}\ndefer file.Close()\njsonResp(w, map[string]interface{}{\n\t\"filename\": header.Filename,\n\t\"size\":     header.Size,\n\t\"message\":  \"上传成功\",\n\t\"success\":  true,\n})',
+  },
+  {
+    label: 'PUT - 更新资源',
+    method: 'PUT',
+    path: '/api/users/:id',
+    desc: '更新用户',
+    handler: '// 路径参数提取\nparts := strings.Split(strings.Trim(r.URL.Path, \"/\"), \"/\")\nid := \"\"\nif len(parts) >= 3 {\n\tid = parts[2]\n}\nif id == \"\" {\n\tjsonResp(w, map[string]interface{}{\"error\": \"缺少 ID\"}, http.StatusBadRequest)\n\treturn\n}\nbody, err := parseJSON(r)\nif err != nil {\n\tjsonResp(w, map[string]interface{}{\"error\": \"JSON 解析失败\"}, http.StatusBadRequest)\n\treturn\n}\njsonResp(w, map[string]interface{}{\n\t\"id\":      id,\n\t\"data\":     body,\n\t\"message\": \"更新成功\",\n\t\"success\": true,\n})',
+  },
+  {
+    label: 'DELETE - 删除资源',
+    method: 'DELETE',
+    path: '/api/users/:id',
+    desc: '删除用户',
+    handler: 'parts := strings.Split(strings.Trim(r.URL.Path, \"/\"), \"/\")\nid := \"\"\nif len(parts) >= 3 {\n\tid = parts[2]\n}\nif id == \"\" {\n\tjsonResp(w, map[string]interface{}{\"error\": \"缺少 ID\"}, http.StatusBadRequest)\n\treturn\n}\njsonResp(w, map[string]interface{}{\n\t\"id\":      id,\n\t\"message\": \"删除成功\",\n\t\"success\": true,\n})',
+  },
+]
 
 onMounted(async () => {
   await loadServices()
@@ -150,7 +218,31 @@ function addRoute() {
   }
   selectedService.value.routes = selectedService.value.routes || []
   selectedService.value.routes.push(route)
+  // 自动展开新路由
+  expandedRoutes.value[route.id] = true
   newRoute.value = { method: 'GET', path: '/api/hello', handler: '', desc: '' }
+}
+
+function applyTemplate(tpl) {
+  if (!selectedService.value) return
+  newRoute.value = {
+    method: tpl.method,
+    path: tpl.path,
+    handler: tpl.handler,
+    desc: tpl.desc,
+  }
+  // 直接添加到路由列表
+  const route = {
+    id: 'route_' + Date.now(),
+    method: tpl.method,
+    path: tpl.path,
+    handler: tpl.handler,
+    desc: tpl.desc,
+    response: '',
+  }
+  selectedService.value.routes = selectedService.value.routes || []
+  selectedService.value.routes.push(route)
+  expandedRoutes.value[route.id] = true
 }
 
 function removeRoute(idx) {
@@ -213,7 +305,7 @@ const serviceUrl = computed(() => {
     <!-- 左侧：服务列表 -->
     <div class="service-list-panel">
       <div class="panel-header">
-        <h3><Server :size="16" /> API 服务</h3>
+        <h3><Server :size="16" /> 自定义服务</h3>
         <button class="btn btn-primary btn-sm" @click="showCreateForm = !showCreateForm">
           <Plus :size="14" /> 新建
         </button>
@@ -337,7 +429,26 @@ const serviceUrl = computed(() => {
 
         <!-- 路由列表 -->
         <div class="section">
-          <div class="section-title"><Route :size="14" /> API 路由 ({{ selectedService.routes?.length || 0 }})</div>
+          <div class="section-title"><Route :size="14" /> 接口路由 ({{ selectedService.routes?.length || 0 }})</div>
+
+          <!-- 接口模板 -->
+          <div class="templates-bar">
+            <div class="templates-label">
+              <LayoutTemplate :size="13" />
+              <span>快速模板</span>
+            </div>
+            <div class="templates-list">
+              <a
+                v-for="tpl in routeTemplates"
+                :key="tpl.label"
+                class="template-chip"
+                @click="applyTemplate(tpl)"
+              >
+                <span :class="['tpl-method', tpl.method.toLowerCase()]">{{ tpl.method }}</span>
+                <span class="tpl-label">{{ tpl.label.replace(tpl.method + ' - ', '') }}</span>
+              </a>
+            </div>
+          </div>
 
           <!-- 添加路由表单 -->
           <div class="add-route-form">
@@ -414,8 +525,8 @@ const serviceUrl = computed(() => {
     <!-- 空状态 -->
     <div v-else class="empty-detail">
       <Server :size="48" class="empty-icon" />
-      <h3>自定义 API 服务</h3>
-      <p>可视化创建 Go HTTP API 服务，支持自定义路由、导入包、编写处理函数</p>
+      <h3>自定义服务</h3>
+      <p>可视化创建 Go HTTP 服务，支持自定义路由、导入包、编写处理函数</p>
       <button class="btn btn-primary" @click="showCreateForm = true">
         <Plus :size="16" /> 创建第一个服务
       </button>
@@ -720,6 +831,60 @@ const serviceUrl = computed(() => {
   color: var(--text-light);
   padding: 8px 0;
 }
+
+/* 模板条 */
+.templates-bar {
+  margin-bottom: 12px;
+}
+
+.templates-label {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-weight: 600;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.templates-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.template-chip {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid var(--border-color);
+  border-radius: 16px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  background: white;
+  color: var(--text-secondary);
+}
+
+.template-chip:hover {
+  border-color: var(--primary);
+  background: #eef2ff;
+  color: var(--primary);
+}
+
+.tpl-method {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+
+.tpl-method.get { background: #d1fae5; color: #065f46; }
+.tpl-method.post { background: #dbeafe; color: #1e40af; }
+.tpl-method.put { background: #fef3c7; color: #92400e; }
+.tpl-method.delete { background: #fee2e2; color: #991b1b; }
+.tpl-method.patch { background: #ede9fe; color: #5b21b6; }
 
 /* 路由 */
 .add-route-form {

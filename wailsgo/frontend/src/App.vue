@@ -15,7 +15,7 @@ const navItems = [
   { key: 'lessons', label: '课程学习', icon: BookOpen },
   { key: 'exercises', label: '练习挑战', icon: Target },
   { key: 'playground', label: '自由查询', icon: Zap },
-  { key: 'api-service', label: 'API 服务', icon: Server },
+  { key: 'api-service', label: '自定义服务', icon: Server },
 ]
 
 function openImport() {
