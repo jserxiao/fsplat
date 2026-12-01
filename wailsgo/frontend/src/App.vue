@@ -1,12 +1,13 @@
 <script setup>
 import { ref } from 'vue'
-import { BookOpen, Target, Zap, Database, GraduationCap, Upload } from 'lucide-vue-next'
+import { BookOpen, Target, Zap, Database, GraduationCap, Upload, Server } from 'lucide-vue-next'
 import LessonView from './views/LessonView.vue'
 import ExerciseView from './views/ExerciseView.vue'
 import PlaygroundView from './views/PlaygroundView.vue'
+import ApiServiceView from './views/ApiServiceView.vue'
 import ImportDialog from './components/ImportDialog.vue'
 
-const activeView = ref('lessons') // 'lessons' | 'exercises' | 'playground'
+const activeView = ref('lessons') // 'lessons' | 'exercises' | 'playground' | 'api-service'
 const showImport = ref(false)
 const refreshKey = ref(0)
 
@@ -14,6 +15,7 @@ const navItems = [
   { key: 'lessons', label: '课程学习', icon: BookOpen },
   { key: 'exercises', label: '练习挑战', icon: Target },
   { key: 'playground', label: '自由查询', icon: Zap },
+  { key: 'api-service', label: 'API 服务', icon: Server },
 ]
 
 function openImport() {
@@ -64,10 +66,10 @@ function onImported() {
 
     <!-- 主内容区 -->
     <main class="main-content">
-      <component
-        :is="activeView === 'lessons' ? LessonView : activeView === 'exercises' ? ExerciseView : PlaygroundView"
-        :key="refreshKey"
-      />
+      <LessonView v-if="activeView === 'lessons'" :key="refreshKey" />
+      <ExerciseView v-else-if="activeView === 'exercises'" :key="refreshKey" />
+      <PlaygroundView v-else-if="activeView === 'playground'" :key="refreshKey" />
+      <ApiServiceView v-else-if="activeView === 'api-service'" />
     </main>
 
     <!-- 导入对话框 -->

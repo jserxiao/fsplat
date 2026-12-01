@@ -27,6 +27,7 @@ func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	a.initDatabase()
 	initDataStore()
+	initApiServiceManager()
 }
 
 // shutdown is called when the app is closing
