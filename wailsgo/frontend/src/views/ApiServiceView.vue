@@ -156,11 +156,16 @@ function startLogPolling() {
 
 async function createService() {
   if (!newService.value.name.trim()) return
+  const port = parseInt(newService.value.port)
+  if (!port || port < 1 || port > 65535) {
+    alert('端口号必须在 1-65535 之间')
+    return
+  }
   try {
     const svc = await CreateApiService(
       newService.value.name,
       newService.value.description,
-      parseInt(newService.value.port)
+      port
     )
     showCreateForm.value = false
     newService.value = { name: '', description: '', port: 8080 }
@@ -191,6 +196,11 @@ async function deleteService() {
 
 async function startService() {
   if (!selectedService.value) return
+  const port = parseInt(selectedService.value.port)
+  if (!port || port < 1 || port > 65535) {
+    alert('端口号必须在 1-65535 之间，请修改后重试')
+    return
+  }
   // 先保存
   await saveService()
   const result = await StartApiService(selectedService.value.id)

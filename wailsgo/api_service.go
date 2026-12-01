@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -151,6 +152,10 @@ func (m *apiServiceManager) GetService(id string) ApiService {
 
 // CreateService 创建新的 API 服务
 func (m *apiServiceManager) CreateService(name, description string, port int) ApiService {
+	// 端口校验兜底
+	if port < 1 || port > 65535 {
+		port = 8080
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -320,6 +325,9 @@ func (m *apiServiceManager) StartService(id string) ServiceResult {
 	if len(svc.Routes) == 0 {
 		return ServiceResult{Error: "请先添加至少一条路由"}
 	}
+	if svc.Port < 1 || svc.Port > 65535 {
+		return ServiceResult{Error: fmt.Sprintf("端口号 %d 无效，必须在 1-65535 之间", svc.Port)}
+	}
 
 	// 设置编译中状态
 	m.mu.Lock()
@@ -379,7 +387,12 @@ func (m *apiServiceManager) StartService(id string) ServiceResult {
 	runCmd := exec.Command(exePath)
 	runCmd.Dir = svcDir
 	runCmd.Stdout = &serviceLogWriter{svcID: id, mgr: m, level: "info"}
-	runCmd.Stderr = &serviceLogWriter{svcID: id, mgr: m, level: "error"}
+	runCmd.Stderr = &serviceLogWriter{svcID: id, mgr: m, level: "info"}
+
+	// Windows 下隐藏 cmd 窗口
+	runCmd.SysProcAttr = &syscall.SysProcAttr{
+		HideWindow: true,
+	}
 
 	if err := runCmd.Start(); err != nil {
 		m.mu.Lock()
