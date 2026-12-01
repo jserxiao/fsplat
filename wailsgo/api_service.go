@@ -100,15 +100,27 @@ func (m *apiServiceManager) loadServices() {
 }
 
 // saveServices 将服务配置保存到磁盘
+// 注意：调用方必须 NOT 持有锁，或者使用 saveServicesLocked
 func (m *apiServiceManager) saveServices() {
-	services := m.GetServices()
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	m.saveServicesLocked()
+}
+
+// saveServicesLocked 在已持有锁的情况下保存（内部使用）
+func (m *apiServiceManager) saveServicesLocked() {
+	services := make([]ApiService, 0, len(m.services))
+	for _, svc := range m.services {
+		// 去掉日志再保存（避免日志膨胀）
+		clone := *svc
+		clone.Logs = nil
+		services = append(services, clone)
+	}
+	sort.Slice(services, func(i, j int) bool {
+		return services[i].CreatedAt < services[j].CreatedAt
+	})
 	configPath := filepath.Join(m.baseDir, "services.json")
 	data, _ := json.MarshalIndent(services, "", "  ")
-	// 去掉日志再保存（避免日志膨胀）
-	for i := range services {
-		services[i].Logs = nil
-	}
-	data, _ = json.MarshalIndent(services, "", "  ")
 	os.WriteFile(configPath, data, 0644)
 }
 
@@ -155,7 +167,7 @@ func (m *apiServiceManager) CreateService(name, description string, port int) Ap
 		Imports:     []string{},
 	}
 	m.services[id] = svc
-	m.saveServices()
+	m.saveServicesLocked()
 	return *svc
 }
 
@@ -174,7 +186,7 @@ func (m *apiServiceManager) UpdateService(svc ApiService) ServiceResult {
 	svc.PID = old.PID
 	svc.Logs = old.Logs
 	m.services[svc.ID] = &svc
-	m.saveServices()
+	m.saveServicesLocked()
 	return ServiceResult{Success: true, Message: "服务配置已更新"}
 }
 
@@ -198,7 +210,7 @@ func (m *apiServiceManager) DeleteService(id string) ServiceResult {
 	os.RemoveAll(svcDir)
 
 	delete(m.services, id)
-	m.saveServices()
+	m.saveServicesLocked()
 	return ServiceResult{Success: true, Message: "服务已删除"}
 }
 
@@ -216,7 +228,7 @@ func (m *apiServiceManager) AddRoute(serviceID string, route ApiRoute) ServiceRe
 	}
 	svc.Routes = append(svc.Routes, route)
 	svc.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
-	m.saveServices()
+	m.saveServicesLocked()
 	return ServiceResult{Success: true, Message: "路由已添加", Error: route.ID}
 }
 
@@ -233,7 +245,7 @@ func (m *apiServiceManager) UpdateRoute(serviceID string, route ApiRoute) Servic
 		if r.ID == route.ID {
 			svc.Routes[i] = route
 			svc.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
-			m.saveServices()
+			m.saveServicesLocked()
 			return ServiceResult{Success: true, Message: "路由已更新"}
 		}
 	}
@@ -253,17 +265,22 @@ func (m *apiServiceManager) DeleteRoute(serviceID, routeID string) ServiceResult
 		if r.ID == routeID {
 			svc.Routes = append(svc.Routes[:i], svc.Routes[i+1:]...)
 			svc.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
-			m.saveServices()
+			m.saveServicesLocked()
 			return ServiceResult{Success: true, Message: "路由已删除"}
 		}
 	}
 	return ServiceResult{Error: "路由不存在"}
 }
 
-// addLog 添加日志
+// addLog 添加日志（线程安全，会自行加锁）
 func (m *apiServiceManager) addLog(svcID string, level, msg string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	m.addLogLocked(svcID, level, msg)
+}
+
+// addLogLocked 在已持有锁的情况下添加日志（内部使用）
+func (m *apiServiceManager) addLogLocked(svcID string, level, msg string) {
 	svc, ok := m.services[svcID]
 	if !ok {
 		return
@@ -375,10 +392,9 @@ func (m *apiServiceManager) StartService(id string) ServiceResult {
 	m.mu.Lock()
 	svc.Status = "running"
 	svc.PID = runCmd.Process.Pid
+	m.addLogLocked(id, "info", fmt.Sprintf("服务已启动，PID=%d，监听 :%d", runCmd.Process.Pid, svc.Port))
+	m.saveServicesLocked()
 	m.mu.Unlock()
-
-	m.addLog(id, "info", fmt.Sprintf("服务已启动，PID=%d，监听 :%d", runCmd.Process.Pid, svc.Port))
-	m.saveServices()
 
 	// 后台监控进程退出
 	go func(pid int, svcID string) {
@@ -413,8 +429,8 @@ func (m *apiServiceManager) StopService(id string) ServiceResult {
 	m.stopProcess(svc.PID)
 	svc.Status = "stopped"
 	svc.PID = 0
-	m.addLog(id, "info", "服务已停止")
-	m.saveServices()
+	m.addLogLocked(id, "info", "服务已停止")
+	m.saveServicesLocked()
 	return ServiceResult{Success: true, Message: "服务已停止"}
 }
 
