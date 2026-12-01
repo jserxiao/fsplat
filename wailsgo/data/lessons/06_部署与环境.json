@@ -1,0 +1,102 @@
+[
+  {
+    "id": "ops-env-management",
+    "title": "环境管理与配置分离",
+    "category": "06 部署与环境",
+    "difficulty": "入门",
+    "order": 1,
+    "description": "掌握多环境管理(dev/staging/prod)、配置分离与环境变量最佳实践",
+    "content": "## 环境管理与配置分离\n\n### 多环境体系\n\n| 环境 | 用途 | 数据 |\n|------|------|------|\n| Development | 本地开发 | Mock/测试数据 |\n| Staging | 预发布测试 | 类生产数据 |\n| Production | 生产 | 真实数据 |\n\n### 环境一致性\n\n```\n开发环境 ≠ 测试环境 ≠ 生产环境 → 问题\n\n目标：开发环境 = 测试环境 = 生产环境\n```\n\n### 配置分离原则\n\n代码和配置分离：同一份代码在不同环境运行不同配置。\n\n#### 配置来源\n\n| 方式 | 说明 |\n|------|------|\n| 环境变量 | 最简单，12-Factor 推荐 |\n| 配置文件 | 按环境区分 config.yaml |\n| 配置中心 | Apollo, Nacos（动态更新） |\n| 启动参数 | 命令行参数 |\n\n#### 环境变量示例\n\n```bash\n# .env\nDB_HOST=localhost\nDB_PORT=5432\nDB_NAME=myapp_dev\nREDIS_URL=redis://localhost:6379\nJWT_SECRET=dev_secret_key\n```\n\n### 敏感信息管理\n\n| 类型 | 存储 | 示例 |\n|------|------|------|\n| 非敏感 | 代码仓库 | 日志级别、分页大小 |\n| 敏感 | 环境变量/密钥管理 | DB密码、API Key |\n| 高敏感 | KMS/Vault | 加密密钥 |\n\n### 环境变量最佳实践\n\n- 不要提交 `.env` 到 Git\n- 使用 `.env.example` 作为模板\n- 生产环境用密钥管理服务\n- 不同环境完全隔离的账号\n\n### 参考阅读\n\n- 12-Factor App: Config\n- 《持续交付》第3章\n- HashiCorp Vault Documentation",
+    "example": ""
+  },
+  {
+    "id": "ops-linux-basics",
+    "title": "Linux 运维核心命令",
+    "category": "06 部署与环境",
+    "difficulty": "入门",
+    "order": 2,
+    "description": "掌握部署常用的 Linux 命令：进程、网络、磁盘、日志",
+    "content": "## Linux 运维核心命令\n\n### 进程管理\n\n```bash\nps aux | grep nginx      # 查看进程\ntop                       # 实时资源\nhtop                      # 更友好的top\nkill -9 1234              # 强杀进程\nsystemctl status nginx    # 服务状态\nsystemctl restart nginx   # 重启服务\n```\n\n### 网络排查\n\n```bash\nnetstat -tlnp             # 监听端口\nss -tlnp                  # 更快的netstat替代\ncurl -v http://localhost  # 测试HTTP\ntelnet host port          # 测试端口连通\nnslookup domain           # DNS解析\ntraceroute domain         # 路由追踪\n```\n\n### 磁盘与文件\n\n```bash\ndf -h                     # 磁盘使用\ndu -sh /var/log           # 目录大小\nls -la                    # 文件列表\ntail -f /var/log/app.log  # 实时日志\nfind / -name \"*.log\"      # 查找文件\n```\n\n### 性能分析\n\n```bash\n# CPU\ntop -p $(pgrep -f app)   # 监控指定进程\nvmstat 1                  # 系统状态\n\n# 内存\nfree -h                   # 内存使用\n\n# IO\niostat -x 1               # 磁盘IO\niotop                     # 哪个进程在读写磁盘\n\n# 网络\niftop                     # 网络流量\ntcpdump -i eth0 port 80   # 抓包\n```\n\n### 文本处理三剑客\n\n```bash\n# grep - 搜索\ngrep \"error\" app.log\ngrep -c \"error\" app.log    # 统计匹配数\n\n# awk - 列处理\nawk '{print $1, $4}' access.log\n\n# sed - 行替换\nsed 's/old/new/g' file.txt\n```\n\n### 参考阅读\n\n- 《鸟哥的Linux私房菜》\n- Linux Command (在线手册)\n- Brendan Gregg: Linux Performance",
+    "example": ""
+  },
+  {
+    "id": "ops-docker-basics",
+    "title": "Docker 容器化入门",
+    "category": "06 部署与环境",
+    "difficulty": "入门",
+    "order": 3,
+    "description": "掌握 Docker 基本概念、镜像构建与容器运行",
+    "content": "## Docker 容器化入门\n\n### 什么是容器\n\n容器 = 应用 + 依赖 + 运行环境（不含内核）\n\n```\n虚拟机：完整OS + 应用 → 重\n容器：共享内核 + 应用+依赖 → 轻\n```\n\n### Docker 核心概念\n\n| 概念 | 说明 |\n|------|------|\n| 镜像(Image) | 只读模板，包含应用和依赖 |\n| 容器(Container) | 镜像的运行实例 |\n| 仓库(Registry) | 存储镜像（Docker Hub） |\n| Dockerfile | 构建镜像的脚本 |\n\n### Dockerfile 示例\n\n```dockerfile\nFROM node:18-alpine\nWORKDIR /app\nCOPY package*.json ./\nRUN npm ci --production\nCOPY . .\nEXPOSE 3000\nCMD [\"node\", \"server.js\"]\n```\n\n### 常用命令\n\n```bash\ndocker build -t myapp:1.0 .       # 构建镜像\ndocker run -d -p 3000:3000 myapp  # 运行容器\ndocker ps                          # 查看运行容器\ndocker logs -f container_id        # 查看日志\ndocker exec -it container_id sh    # 进入容器\ndocker stop container_id           # 停止容器\n```\n\n### 多阶段构建\n\n```dockerfile\n# 构建阶段\nFROM golang:1.21 AS builder\nCOPY . .\nRUN go build -o app\n\n# 运行阶段（更小）\nFROM alpine:latest\nCOPY --from=builder /app/app .\nCMD [\"./app\"]\n```\n\n### Docker Compose\n\n```yaml\nservices:\n  web:\n    build: .\n    ports:\n      - \"3000:3000\"\n  db:\n    image: postgres:15\n    environment:\n      POSTGRES_PASSWORD: secret\n```\n\n```bash\ndocker-compose up -d\n```\n\n### 参考阅读\n\n- Docker 官方文档\n- 《Docker Deep Dive》Nigel Poulton\n- Play with Docker (在线练习)",
+    "example": ""
+  },
+  {
+    "id": "ops-process-supervisor",
+    "title": "进程管理与守护",
+    "category": "06 部署与环境",
+    "difficulty": "入门",
+    "order": 4,
+    "description": "掌握 systemd/supervisor 进程守护与日志管理",
+    "content": "## 进程管理与守护\n\n### 为什么需要进程守护\n\n- 进程崩溃后自动重启\n- 开机自启动\n- 统一日志管理\n- 权限控制\n\n### systemd（Linux 标配）\n\n#### 创建 Service 文件\n\n```ini\n# /etc/systemd/system/myapp.service\n[Unit]\nDescription=My App\nAfter=network.target\n\n[Service]\nUser=appuser\nWorkingDirectory=/opt/myapp\nExecStart=/opt/myapp/bin/server\nRestart=always\nRestartSec=5\nEnvironment=PORT=8080\n\n[Install]\nWantedBy=multi-user.target\n```\n\n#### 管理命令\n\n```bash\nsystemctl daemon-reload      # 重新加载\nsystemctl start myapp        # 启动\nsystemctl enable myapp       # 开机自启\nsystemctl status myapp       # 状态\njournalctl -u myapp -f       # 查看日志\n```\n\n### Supervisor\n\n```ini\n# /etc/supervisor/conf.d/myapp.conf\n[program:myapp]\ncommand=/opt/myapp/bin/server\ndirectory=/opt/myapp\nuser=appuser\nautostart=true\nautorestart=true\nstderr_logfile=/var/log/myapp/err.log\nstdout_logfile=/var/log/myapp/out.log\n```\n\n### PM2 (Node.js)\n\n```bash\npm2 start server.js --name myapp\npm2 list\npm2 logs myapp\npm2 restart myapp\npm2 monit\n```\n\n### 对比\n\n| 工具 | 适用场景 | 特点 |\n|------|----------|------|\n| systemd | 通用 Linux | 系统级、功能全 |\n| Supervisor | Python/通用 | 简单、跨平台 |\n| PM2 | Node.js | 专用、功能丰富 |\n| Docker | 容器化 | 内置重启策略 |\n\n### Docker 重启策略\n\n```bash\ndocker run --restart=always myapp\n# --restart=on-failure:3  最多重试3次\n```\n\n### 参考阅读\n\n- systemd Documentation\n- Supervisor Documentation\n- PM2 Documentation",
+    "example": ""
+  },
+    {
+        "id":  "ops-twelve-factor",
+        "title":  "十二要素应用方法论",
+        "category":  "06 部署与环境",
+        "difficulty":  "进阶",
+        "order":  5,
+        "description":  "掌握 12-Factor App 方法论，构建可移植、可扩展的云原生应用",
+        "content":  "## 十二要素应用方法论\n\n参考 Heroku 工程团队的 12-Factor App，这是云原生应用的基石。\n\n### 十二要素\n\n| # | 要素 | 核心原则 |\n|---|------|----------|\n| 1 | 代码库(Codebase) | 一份代码库，多次部署 |\n| 2 | 依赖(Dependencies) | 显式声明依赖 |\n| 3 | 配置(Config) | 配置存在环境变量中 |\n| 4 | 后端服务(Backing Services) | 把数据库/缓存等当做可替换资源 |\n| 5 | 构建/发布/运行(Build/Release/Run) | 三个阶段严格分离 |\n| 6 | 进程(Processes) | 无状态进程 |\n| 7 | 端口绑定(Port Binding) | 应用自包含 HTTP 服务 |\n| 8 | 并发(Concurrency) | 通过进程扩展并发 |\n| 9 | 易处理(Disposability) | 快速启动、优雅退出 |\n| 10 | 开发生产等价(Dev/Prod Parity) | 尽可能缩小环境差异 |\n| 11 | 日志(Logs) | 输出到 stdout，不管理日志文件 |\n| 12 | 管理进程(Admin Processes) | 一次性任务用相同环境运行 |\n\n### 配置外部化\n\n```\n# 不好的做法：配置硬编码在代码中\ndbHost := \"10.0.0.1\"\n\n# 好的做法：从环境变量读取\ndbHost := os.Getenv(\"DB_HOST\")\n```\n\n### 后端服务可替换\n\n```\n# 开发环境用本地 PostgreSQL\nDATABASE_URL=postgres://localhost/dev\n\n# 生产环境用云数据库\nDATABASE_URL=postgres://prod-db.internal/prod\n```\n\n### 参考阅读\n\n- 12factor.net\n- 《云原生模式》Cornelia Davis\n- 《凤凰项目》Gene Kim",
+        "example":  ""
+    },
+    {
+        "id":  "ops-docker-k8s",
+        "title":  "Docker 与 Kubernetes 基础",
+        "category":  "06 部署与环境",
+        "difficulty":  "高级",
+        "order":  6,
+        "description":  "掌握容器化部署核心概念：镜像、容器、Pod、Service、Deployment",
+        "content":  "## Docker 与 Kubernetes 基础\n\n### Docker 核心概念\n\n| 概念 | 说明 |\n|------|------|\n| 镜像(Image) | 只读模板，含应用和运行环境 |\n| 容器(Container) | 镜像的运行实例 |\n| Dockerfile | 构建镜像的脚本 |\n| Registry | 镜像仓库（Docker Hub, Harbor） |\n\n### Dockerfile 示例（多阶段构建）\n\n```dockerfile\nFROM golang:1.21 AS builder\nWORKDIR /app\nCOPY . .\nRUN go build -o myapp\n\nFROM alpine:3.18\nCOPY --from=builder /app/myapp /usr/local/bin/\nEXPOSE 8080\nCMD [\"myapp\"]\n```\n\n### Kubernetes 核心概念\n\n| 概念 | 说明 | 类比 |\n|------|------|------|\n| Pod | 最小调度单元 | 一个或多个容器 |\n| Deployment | 管理 Pod 副本 | 应用管理层 |\n| Service | 网络入口 | 负载均衡 |\n| Ingress | HTTP 路由 | Nginx |\n| ConfigMap | 配置管理 | 配置文件 |\n| Secret | 敏感配置 | 密码/密钥 |\n| Namespace | 逻辑隔离 | 环境/项目 |\n\n### Deployment 示例\n\n```yaml\napiVersion: apps/v1\nkind: Deployment\nmetadata:\n  name: myapp\nspec:\n  replicas: 3\n  selector:\n    matchLabels:\n      app: myapp\n  template:\n    metadata:\n      labels:\n        app: myapp\n    spec:\n      containers:\n      - name: myapp\n        image: myapp:v1\n        ports:\n        - containerPort: 8080\n```\n\n### 参考阅读\n\n- 《Kubernetes in Action》Marko Lukša\n- Kubernetes 官方文档 kubernetes.io\n- Google SRE Book 第2章",
+        "example":  ""
+    },
+    {
+        "id":  "ops-ci-cd-strategies",
+        "title":  "CI/CD 与部署策略",
+        "category":  "06 部署与环境",
+        "difficulty":  "高级",
+        "order":  7,
+        "description":  "掌握持续集成/持续交付流水线和蓝绿/金丝雀等部署策略",
+        "content":  "## CI/CD 与部署策略\n\n### CI（持续集成）\n\n开发者频繁合并代码到主干，每次合并自动构建和测试。\n\n```\n提交代码 → 触发 CI → 编译 → 单元测试 → 集成测试 → 构建镜像\n```\n\n### CD（持续交付/部署）\n\n- **持续交付(Continuous Delivery)**：自动部署到预发布环境，生产手动触发\n- **持续部署(Continuous Deployment)**：通过测试后自动部署到生产\n\n### 部署策略\n\n#### 蓝绿部署(Blue-Green)\n\n```\n蓝(旧版) ←─ 流量 ── 切换 ─→ 绿(新版)\n```\n\n两套环境，瞬间切换。回滚只需切回去。\n\n#### 金丝雀部署(Canary)\n\n```\n新版 → 5%流量 → 观察 → 25% → 50% → 100%\n```\n\n逐步放量，发现问题时快速回滚。\n\n#### 滚动部署(Rolling)\n\n逐个替换旧 Pod，零停机但有新旧版本共存期。\n\n### CI/CD 工具链\n\n| 阶段 | 工具 |\n|------|------|\n| 代码托管 | Git, GitHub, GitLab |\n| CI | GitHub Actions, GitLab CI, Jenkins |\n| 镜像仓库 | Docker Hub, Harbor, ECR |\n| CD | Argo CD, Flux, Spinnaker |\n| 编排 | Kubernetes, Nomad |\n\n### 参考阅读\n\n- 《持续交付》Jez Humble\n- Google SRE Book 第8章 Release Engineering\n- Argo CD 文档",
+        "example":  ""
+    },
+    {
+        "id":  "ops-iac-terraform",
+        "title":  "IaC 基础设施即代码",
+        "category":  "06 部署与环境",
+        "difficulty":  "高级",
+        "order":  8,
+        "description":  "掌握 Terraform/Ansible 等基础设施即代码工具的核心理念",
+        "content":  "## IaC 基础设施即代码\n\n### 什么是 IaC\n\n基础设施即代码(Infrastructure as Code) 用代码来定义和管理基础设施，而非手动操作。\n\n### IaC 的核心价值\n\n- **可重复**：同样的代码创建同样的环境\n- **版本控制**：基础设施变更可追踪、可审查\n- **自动化**：减少人工操作错误\n- **文档化**：代码本身就是文档\n\n### 声明式 vs 命令式\n\n| 类型 | 代表 | 特点 |\n|------|------|------|\n| 声明式 | Terraform, CloudFormation | 描述「想要什么」 |\n| 命令式 | Ansible, Shell | 描述「怎么做」 |\n\n\u003e **推荐**：基础设施用声明式(Terraform)，配置管理用命令式(Ansible)。\n\n### Terraform 基础\n\n#### HCL 语法\n\n```hcl\nresource \"aws_instance\" \"web\" {\n  ami           = \"ami-12345678\"\n  instance_type = \"t3.micro\"\n  count         = 3\n  tags = {\n    Name = \"web-server-${count.index}\"\n  }\n}\n```\n#### 核心命令\n\n```bash\nterraform init     # 初始化\nterraform plan     # 预览变更\nterraform apply    # 执行变更\nterraform destroy  # 销毁资源\n```\n\n### Terraform 状态管理\n\nTerraform 用 `.tfstate` 文件记录当前基础设施状态：\n- **远程状态**：存储在 S3/OSS，团队共享\n- **状态锁**：防止并发修改\n- **状态分离**：按环境(dev/staging/prod)分状态文件\n\n### Ansible 配置管理\n\n```yaml\n- name: Install nginx\n  hosts: web_servers\n  tasks:\n    - name: Install nginx package\n      apt:\n        name: nginx\n        state: present\n    - name: Start nginx service\n      service:\n        name: nginx\n        state: started\n```\n\n### 参考阅读\n\n- 《Terraform: Up \u0026 Running》Yevgeniy Brikman\n- Ansible Documentation\n- Google SRE Book 第8章",
+        "example":  ""
+    },
+    {
+        "id":  "ops-service-mesh",
+        "title":  "服务网格与微服务部署",
+        "category":  "06 部署与环境",
+        "difficulty":  "高级",
+        "order":  9,
+        "description":  "掌握 Istio/Linkerd 服务网格、Sidecar 模式与微服务治理",
+        "content":  "## 服务网格与微服务部署\n\n### 微服务部署挑战\n\n| 挑战 | 说明 |\n|------|------|\n| 服务发现 | 如何找到其他服务实例 |\n| 负载均衡 | 请求如何分发 |\n| 熔断降级 | 故障如何隔离 |\n| 可观测性 | 链路如何追踪 |\n| 安全 | 服务间如何加密 |\n\n### Sidecar 模式\n\n```\nPod:\n  ┌──────────────────────────┐\n  │  业务容器    │  Sidecar (Envoy)  │\n  │  (应用代码)  │  (代理所有流量)   │\n  └──────────────────────────┘\n```\n\nSidecar 代理所有进出流量，业务代码无需感知。\n\n### Istio 核心能力\n\n| 能力 | 说明 |\n|------|------|\n| 流量管理 | 路由规则、负载均衡、金丝雀发布 |\n| 安全 | mTLS 双向认证、授权策略 |\n| 可观测 | 指标、链路追踪、访问日志 |\n| 弹性 | 超时、重试、熔断、限流 |\n\n### 流量路由示例\n\n```yaml\napiVersion: networking.istio.io/v1beta1\nkind: VirtualService\nspec:\n  http:\n  - route:\n    - destination:\n        host: reviews\n        subset: v1\n      weight: 90\n    - destination:\n        host: reviews\n        subset: v2\n      weight: 10\n```\n\n90% 流量到 v1，10% 到 v2（金丝雀发布）。\n\n### 参考阅读\n\n- 《Service Mesh in Action》\n- Istio 官方文档\n- Linkerd Documentation",
+        "example":  ""
+    },
+    {
+        "id":  "ops-cloud-cost",
+        "title":  "云原生成本优化",
+        "category":  "06 部署与环境",
+        "difficulty":  "进阶",
+        "order":  10,
+        "description":  "掌握云资源成本优化策略、资源利用率提升与 FinOps 实践",
+        "content":  "## 云原生成本优化\n\n### 成本失控的常见原因\n\n- 资源过度分配（申请量大，使用量小）\n- 遗忘的测试环境持续运行\n- 没有利用 Spot/抢占式实例\n- 存储未清理（快照、日志堆积）\n\n### 成本优化策略\n\n#### 1. 资源右 sizing\n\n```\n申请 4C8G → 实际使用 0.5C1G → 调整为 1C2G\n```\n\n定期分析资源利用率，调整资源配置。\n\n#### 2. 自动伸缩(HPA/VPA)\n\n| 方式 | 说明 |\n|------|------|\n| HPA | 水平伸缩：增减 Pod 数量 |\n| VPA | 垂直伸缩：调整 Pod 资源配额 |\n| CA | 集群伸缩：增减 Node |\n\n#### 3. Spot/抢占式实例\n\n| 类型 | 价格 | 风险 |\n|------|------|------|\n| 按需 | 100% | 无 |\n| 包年包月 | 60-70% | 锁定 |\n| Spot | 20-30% | 随时回收 |\n\n\u003e 无状态服务用 Spot，有状态服务用按需。\n\n#### 4. 多环境共享\n\n```\n开发环境：工作日 9-21 点开机，夜间自动关机\n测试环境：按需启动，用完关机\n```\n\n### FinOps 实践\n\nFinOps = Finance + DevOps，将财务责任引入工程团队。\n\n| 阶段 | 动作 |\n|------|------|\n| 可见性 | 成本分摊到团队/项目 |\n| 优化 | 识别浪费，调整资源配置 |\n| 运营 | 预算告警，成本预测 |\n\n### 参考阅读\n\n- 《Cloud FinOps》J.R. Storment\n- AWS Well-Architected Framework: Cost Optimization\n- Kubecost Documentation",
+        "example":  ""
+    }
+]

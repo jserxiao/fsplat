@@ -1,0 +1,102 @@
+[
+  {
+    "id": "concurrency-tx-basics",
+    "title": "事务基础概念",
+    "category": "02 并发与幂等",
+    "difficulty": "入门",
+    "order": 1,
+    "description": "理解数据库事务的定义、生命周期与基本操作",
+    "content": "## 事务基础概念\n\n### 什么是事务\n\n事务(Transaction)是数据库执行的最小逻辑工作单位，要么全部执行成功，要么全部回滚。\n\n```\n转账：A 扣 100 → B 加 100\n  → 两步必须在一个事务中，要么都成功，要么都失败\n```\n\n### 事务的基本操作\n\n```sql\nBEGIN;          -- 开始事务\nUPDATE account SET balance = balance - 100 WHERE id = 'A';\nUPDATE account SET balance = balance + 100 WHERE id = 'B';\nCOMMIT;         -- 提交事务\n-- 或 ROLLBACK; -- 回滚事务\n```\n\n### 事务的生命周期\n\n```\nActive → Partially Committed → Committed\n  ↓                          \n  Failed → Aborted → Rolled Back\n```\n\n### 自动提交(Autocommit)\n\n| 模式 | 说明 |\n|------|------|\n| 自动提交 | 每条 SQL 自动作为一个事务（默认） |\n| 手动提交 | 需要 BEGIN...COMMIT |\n\n```sql\nSET autocommit = 0;  -- 关闭自动提交\n```\n\n### 事务的使用场景\n\n- 转账/支付：多步操作必须原子完成\n- 库存扣减：扣库存 + 创建订单\n- 状态变更：多表联动更新\n\n### 参考阅读\n\n- 《数据库系统概念》第14章\n- MySQL Reference Manual: Transactions\n- PostgreSQL Tutorial: Transaction",
+    "example": "BEGIN;\nUPDATE account SET balance = balance - 100 WHERE id = 'A';\nUPDATE account SET balance = balance + 100 WHERE id = 'B';\nCOMMIT;"
+  },
+  {
+    "id": "concurrency-acid",
+    "title": "ACID 特性详解",
+    "category": "02 并发与幂等",
+    "difficulty": "入门",
+    "order": 2,
+    "description": "深入理解原子性、一致性、隔离性、持久性四大事务特性",
+    "content": "## ACID 特性详解\n\n### ACID 四大特性\n\n| 特性 | 含义 | 保证机制 |\n|------|------|----------|\n| Atomicity 原子性 | 全部成功或全部失败 | Undo Log（回滚日志） |\n| Consistency 一致性 | 数据从一致状态到另一一致状态 | 应用层 + 数据库约束 |\n| Isolation 隔离性 | 并发事务互不干扰 | 锁 / MVCC |\n| Durability 持久性 | 提交后永久保存 | Redo Log（重做日志） |\n\n### 原子性(Atomicity)\n\n```\nT1: BEGIN;\n    UPDATE A SET balance = balance - 100;\n    UPDATE B SET balance = balance + 100;\n    -- 如果第二步失败 → 回滚第一步\nROLLBACK;\n```\n\n**实现**：Undo Log 记录修改前的旧值，回滚时恢复。\n\n### 一致性(Consistency)\n\n```\n转账前：A=300, B=200, 总额=500\n转账后：A=200, B=300, 总额=500  ✓ 一致\n```\n\n一致性是原子性+隔离性+应用逻辑共同保证的结果。\n\n### 隔离性(Isolation)\n\n```\nT1: 读 X=100 → 算 100+50=150 → 写 X=150\nT2: 读 X=100 → 算 100+50=150 → 写 X=150\n结果：X=150（应该是200）→ 丢失更新\n```\n\n> 隔离性确保并发执行结果等同于串行执行。详见事务隔离级别课程。\n\n### 持久性(Durability)\n\n```\nCOMMIT → 数据写入 Redo Log → 即使宕机也能恢复\n```\n\n**实现**：WAL(Write-Ahead Logging) 先写日志再写数据。\n\n### ACID 的权衡\n\n```\n强 ACID → 性能低、扩展难\n弱 ACID → 高性能、高可用（BASE 理论）\n```\n\n> 分布式系统中常用最终一致性替代强一致性。\n\n### 参考阅读\n\n- 《数据库系统概念》第14章\n- 《数据密集型应用系统设计》第7章\n- MySQL InnoDB ACID Model",
+    "example": ""
+  },
+  {
+    "id": "concurrency-problems",
+    "title": "并发问题与锁基础",
+    "category": "02 并发与幂等",
+    "difficulty": "入门",
+    "order": 3,
+    "description": "理解脏读、不可重复读、幻读等并发问题与基本锁机制",
+    "content": "## 并发问题与锁基础\n\n### 并发带来的问题\n\n#### 1. 脏读(Dirty Read)\n\n```\nT1: 修改 X=200（未提交）\nT2: 读 X=200\nT1: ROLLBACK → X 恢复为 100\nT2: 用了错误的 200\n```\n\n#### 2. 不可重复读(Non-repeatable Read)\n\n```\nT1: 读 X=100\nT2: 修改 X=200 并提交\nT1: 再读 X=200 → 同一事务两次读不同\n```\n\n#### 3. 幻读(Phantom Read)\n\n```\nT1: SELECT COUNT(*) → 5行\nT2: INSERT 一行并提交\nT1: SELECT COUNT(*) → 6行\n```\n\n#### 4. 丢失更新(Lost Update)\n\n```\nT1: 读 X=100, 算 X+50=150, 写 150\nT2: 读 X=100, 算 X+50=150, 写 150\n结果 150，应为 200\n```\n\n### 锁的基本概念\n\n| 锁类型 | 说明 |\n|------|------|\n| 共享锁(S锁/读锁) | 多个事务可同时持有 |\n| 排他锁(X锁/写锁) | 只有一个事务可持有 |\n\n```\nT1: SELECT * FROM users WHERE id=1 LOCK IN SHARE MODE;  -- S锁\nT2: SELECT * FROM users WHERE id=1 LOCK IN SHARE MODE;  -- OK，S锁兼容\nT3: UPDATE users SET name='new' WHERE id=1;              -- 等待，X锁不兼容S锁\n```\n\n### 两阶段锁(2PL)\n\n```\n阶段1：加锁阶段（只加锁不放锁）\n阶段2：解锁阶段（只放锁不加锁）\n```\n\n> 2PL 能保证可串行化，但可能死锁。\n\n### 参考阅读\n\n- 《数据库系统概念》第15-16章\n- MySQL Reference Manual: Locking\n- 《数据密集型应用系统设计》第7章",
+    "example": ""
+  },
+  {
+    "id": "concurrency-mvcc",
+    "title": "MVCC 多版本并发控制",
+    "category": "02 并发与幂等",
+    "difficulty": "进阶",
+    "order": 4,
+    "description": "理解 MVCC 原理：快照隔离、版本链、读不阻塞写",
+    "content": "## MVCC 多版本并发控制\n\n### 为什么需要 MVCC\n\n传统锁方案中，读操作阻塞写操作，并发性能差。MVCC 让读写互不阻塞。\n\n### MVCC 核心思想\n\n每行数据保存多个版本，读操作读取某个历史快照，写操作创建新版本。\n\n```\nRow X:\n  版本1: X=100, tx_id=10, created=10, deleted=null\n  版本2: X=200, tx_id=20, created=20, deleted=null\n```\n\n### 可见性判断\n\n事务 T 读取数据时：\n- 只看 created_tx_id <= T 的事务创建的版本\n- 排除 deleted_tx_id > T 的版本\n- 排除未提交事务创建的版本\n\n### MySQL InnoDB MVCC\n\n每行隐含两列：`DB_TRX_ID`(创建事务ID)、`DB_ROLL_PTR`(回滚指针)\n\n```\nT1 读 → 在 Read View 快照中看到的版本\nT2 写 → 创建新版本，旧版本通过 undo log 链接\n```\n\n### 快照隔离(Snapshot Isolation)\n\n| 隔离级别 | 快照 | 特点 |\n|------|------|------|\n| Read Committed | 每条语句一个快照 | 可避免脏读 |\n| Repeatable Read | 事务开始时一个快照 | 可避免不可重复读 |\n\n### MVCC 的局限\n\n- 写操作仍然需要加锁\n- 长事务会导致旧版本无法回收\n- 不能完全避免幻读（需要 Gap Lock）\n\n### 参考阅读\n\n- 《数据密集型应用系统设计》第7章\n- MySQL InnoDB MVCC Source Code\n- PostgreSQL MVCC Documentation",
+    "example": ""
+  },
+    {
+        "id":  "concurrency-isolation-levels",
+        "title":  "事务隔离级别与并发异常",
+        "category":  "02 并发与幂等",
+        "difficulty":  "高级",
+        "order":  5,
+        "description":  "深入理解四种事务隔离级别及其对应的并发异常",
+        "content":  "## 事务隔离级别与并发异常\n\n### 为什么需要隔离\n\n当多个事务并发执行时，如果不做隔离，会产生多种异常。参考 DDIA 第7章和 SQL 标准。\n\n### 并发异常一览\n\n| 异常 | 描述 | 示例 |\n|------|------|------|\n| 脏读(Dirty Read) | 读到其他事务未提交的数据 | T1 改了 X 但回滚，T2 读到了改后的值 |\n| 不可重复读 | 同一事务两次读同一行结果不同 | T1 读 X=100，T2 改 X=200 并提交，T1 再读 X=200 |\n| 幻读(Phantom Read) | 同一条件两次查询行数不同 | T1 查 count=5，T2 插入新行，T1 查 count=6 |\n| 丢失更新(Lost Update) | 两个事务同时写，一个覆盖另一个 | T1 和 T2 都读 X=100，都加 50，写回 150（应为 200） |\n\n### 四种隔离级别\n\n| 隔离级别 | 脏读 | 不可重复读 | 幻读 | 性能 |\n|----------|------|-----------|------|------|\n| Read Uncommitted | 可能 | 可能 | 可能 | 最高 |\n| Read Committed | 避免 | 可能 | 可能 | 高 |\n| Repeatable Read | 避免 | 避免 | 可能 | 中 |\n| Serializable | 避免 | 避免 | 避免 | 最低 |\n\n### 各数据库默认隔离级别\n\n| 数据库 | 默认级别 | 备注 |\n|--------|----------|------|\n| PostgreSQL | Read Committed | 支持 Serializable(SSI) |\n| MySQL InnoDB | Repeatable Read | 用 MVCC + Gap Lock 避免幻读 |\n| Oracle | Read Committed | 不支持 Repeatable Read |\n| SQLite | Serializable | 串行化执行 |\n\n### MVCC（多版本并发控制）\n\nPostgreSQL 和 MySQL InnoDB 都使用 MVCC 实现并发控制：\n- 每行数据保存多个版本\n- 读操作不阻塞写操作\n- 写操作不阻塞读操作\n- 通过事务 ID 和快照确定可见版本\n\n### 乐观锁 vs 悲观锁\n\n| 策略 | 原理 | 适用场景 |\n|------|------|----------|\n| 悲观锁 | 先加锁再操作 | 冲突频繁、临界区长 |\n| 乐观锁 | 先操作再验证(CAS/version) | 冲突少、读多写少 |\n\n### 参考阅读\n\n- 《数据密集型应用系统设计》第7章\n- 《数据库系统概念》第14-15章\n- PostgreSQL 文档: Transaction Isolation",
+        "example":  ""
+    },
+    {
+        "id":  "concurrency-distributed-tx",
+        "title":  "分布式事务",
+        "category":  "02 并发与幂等",
+        "difficulty":  "高级",
+        "order":  6,
+        "description":  "掌握 2PC、TCC、Saga、本地消息表等分布式事务方案",
+        "content":  "## 分布式事务\n\n当一次操作涉及多个独立的数据源时，需要分布式事务来保证一致性。\n\n### CAP 与 BASE\n\n- **CAP**：一致性、可用性、分区容忍（三选二）\n- **BASE**：基本可用、软状态、最终一致\n\n\u003e 分布式场景下，强一致性代价极高，通常选择最终一致性。\n\n### 方案一：2PC（两阶段提交）\n\n```\n阶段1：协调者问所有参与者「能否提交」→ 参与者锁定资源并回复\n阶段2：全部同意 → 提交；任一拒绝 → 回滚\n```\n\n**优点**：强一致\n**缺点**：同步阻塞、协调者单点、故障恢复复杂\n\n### 方案二：TCC（Try-Confirm-Cancel）\n\n| 阶段 | 动作 | 说明 |\n|------|------|------|\n| Try | 预留资源 | 冻结余额、预占库存 |\n| Confirm | 确认执行 | 扣减冻结、实际扣减 |\n| Cancel | 取消 | 释放冻结、恢复库存 |\n\n**优点**：无全局锁，性能好\n**缺点**：业务侵入大，需实现三个接口\n\n### 方案三：Saga 模式\n\n将长事务拆分为一系列本地事务，每个有对应的补偿操作：\n\n```\nT1(创建订单) → T2(扣减库存) → T3(扣减余额) → T4(发通知)\n    ↕ C1(取消订单)   ↕ C2(恢复库存)   ↕ C3(恢复余额)\n```\n\n如果 T3 失败，执行 C2、C1 回滚。\n\n### 方案四：本地消息表\n\n将分布式事务拆解为本地事务 + 消息通知：\n1. 本地事务：业务操作 + 记录消息表（同一个事务）\n2. 定时扫描消息表，发送到 MQ\n3. 消费者处理消息，完成后 ACK\n\n### 方案五：最大努力通知\n\n不保证最终一致，只做最大努力通知（如支付结果回调）。\n\n### 方案选型\n\n| 方案 | 一致性 | 性能 | 复杂度 | 适用场景 |\n|------|--------|------|--------|----------|\n| 2PC | 强 | 低 | 高 | 银行、金融核心 |\n| TCC | 强 | 中 | 中 | 支付、交易 |\n| Saga | 最终 | 高 | 中 | 订单流程、旅行预订 |\n| 本地消息表 | 最终 | 高 | 低 | 异步解耦 |\n\n### 参考阅读\n\n- 《数据密集型应用系统设计》第7-9章\n- 阿里 Seata 文档\n- Microservices.io: Saga Pattern",
+        "example":  ""
+    },
+    {
+        "id":  "concurrency-idempotency",
+        "title":  "幂等性设计",
+        "category":  "02 并发与幂等",
+        "difficulty":  "高级",
+        "order":  7,
+        "description":  "掌握幂等性原理和实现方案：唯一索引、Token、状态机、乐观锁",
+        "content":  "## 幂等性设计\n\n### 什么是幂等\n\n幂等(Idempotency)是指：同一操作执行一次与执行多次，对系统状态的影响相同。\n\n```\nf(f(x)) = f(x)\n```\n\n### 为什么需要幂等\n\n- 网络超时，客户端重试\n- 消息队列重复消费\n- 用户重复点击\n- 故障切换后重放\n\n### 天然幂等的操作\n\n| 操作 | 幂等性 | 原因 |\n|------|--------|------|\n| SELECT | 幂等 | 只读 |\n| DELETE WHERE id=x | 幂等 | 删一次和删多次结果相同 |\n| UPDATE x=5 | 幂等 | 设为固定值 |\n| INSERT | 不幂等 | 会产生多条记录 |\n| UPDATE x=x+1 | 不幂等 | 每次加 1 |\n\n### 幂等实现方案\n\n#### 方案1：唯一索引\n\n利用数据库唯一索引防止重复插入：\n```\nCREATE UNIQUE INDEX idx_order_no ON orders(order_no);\n```\n\n#### 方案2：Token 机制\n\n1. 客户端先获取 Token\n2. 提交时携带 Token\n3. 服务端校验并删除 Token\n4. 重复提交时 Token 已失效\n\n#### 方案3：乐观锁(版本号)\n\n```\nUPDATE account SET balance = balance - 100, version = version + 1\nWHERE id = 1 AND version = 5;\n```\n\n#### 方案4：状态机\n\n只允许特定状态转换：\n```\nUPDATE orders SET status = \u0027paid\u0027 WHERE id = 1 AND status = \u0027pending\u0027;\n```\n\n### HTTP 幂等\n\n| 方法 | 幂等 | 安全 |\n|------|------|------|\n| GET | 是 | 是 |\n| PUT | 是 | 否 |\n| DELETE | 是 | 否 |\n| POST | 否 | 否 |\n| PATCH | 否 | 否 |\n\n### 参考阅读\n\n- Stripe API Design: Idempotency\n- HTTP/1.1 RFC 7231\n- 阿里中间件团队博客：幂等性设计",
+        "example":  ""
+    },
+    {
+        "id":  "concurrency-locks",
+        "title":  "锁机制深入：行锁、表锁、间隙锁",
+        "category":  "02 并发与幂等",
+        "difficulty":  "高级",
+        "order":  8,
+        "description":  "深入理解数据库锁机制，掌握行锁、表锁、间隙锁与死锁分析",
+        "content":  "## 锁机制深入\n\n### 锁的分类\n\n| 维度 | 类型 | 说明 |\n|------|------|------|\n| 粒度 | 表锁 | 锁整张表，开销小，并发低 |\n| 粒度 | 行锁 | 锁单行，开销大，并发高 |\n| 粒度 | 页锁 | 锁数据页，介于两者之间 |\n| 性质 | 共享锁(S锁) | 读锁，可并发读 |\n| 性质 | 排他锁(X锁) | 写锁，独占 |\n| 性质 | 意向锁 | 表级标记，快速判断是否有行锁 |\n\n### MySQL InnoDB 行锁\n\nInnoDB 支持行级锁，基于索引实现：\n\n#### Record Lock（记录锁）\n\n锁定索引上的一条记录：\n```\nSELECT * FROM users WHERE id = 10 FOR UPDATE;\n-- 锁定 id=10 这条记录\n```\n\n#### Gap Lock（间隙锁）\n\n锁定索引记录之间的「间隙」，防止插入：\n```\n-- users 表有 id=10, id=20 两条记录\nSELECT * FROM users WHERE id \u003e 10 AND id \u003c 20 FOR UPDATE;\n-- 锁定 (10, 20) 这个间隙，不能插入 id=15\n```\n\n#### Next-Key Lock（临键锁）\n\nRecord Lock + Gap Lock，锁定记录和它前面的间隙：\n```\n-- 锁定 (-∞, 10], (10, 20], (20, +∞)\n```\n\n\u003e InnoDB 在 Repeatable Read 隔离级别下使用 Next-Key Lock 防止幻读。\n\n### 死锁\n\n#### 死锁产生条件\n\n1. 互斥：资源同一时刻只能被一个事务持有\n2. 持有并等待：持有资源的同时等待其他资源\n3. 不可抢占：资源不能被强制剥夺\n4. 循环等待：事务间形成等待环\n\n#### 死锁示例\n\n```\nT1: 锁A → 等待锁B\nT2: 锁B → 等待锁A\n→ 死锁\n```\n\n#### 死锁解决\n\n- **超时回滚**：设置锁等待超时时间\n- **死锁检测**：InnoDB 自动检测死锁，回滚代价较小的事务\n- **加锁顺序一致**：所有事务按相同顺序加锁\n\n### 参考阅读\n\n- 《高性能MySQL》第3章 InnoDB Locking\n- MySQL 8.0 Reference Manual: InnoDB Locking\n- 《数据库系统概念》第16章",
+        "example":  ""
+    },
+    {
+        "id":  "concurrency-mq-order",
+        "title":  "消息队列与顺序消费",
+        "category":  "02 并发与幂等",
+        "difficulty":  "高级",
+        "order":  9,
+        "description":  "掌握消息队列的顺序消费、重复消费、积压处理等核心问题",
+        "content":  "## 消息队列与顺序消费\n\n### 消息队列核心问题\n\n| 问题 | 说明 |\n|------|------|\n| 重复消费 | 网络重试导致消息重复 |\n| 顺序消费 | 同一业务的消息需按序处理 |\n| 消息积压 | 消费速度跟不上生产速度 |\n| 消息丢失 | 生产、存储、消费各环节都可能丢 |\n\n### 顺序消费\n\n#### 全局顺序 vs 分区顺序\n\n| 类型 | 说明 | 性能 |\n|------|------|------|\n| 全局顺序 | 所有消息严格按序 | 极低（单线程消费） |\n| 分区顺序 | 同一 Key 的消息按序 | 高（多分区并行） |\n\n\u003e **实践**：分区顺序是主流方案，用业务 ID 作为分区 Key。\n\n#### 分区顺序实现\n\n```\nProducer → 按 order_id 路由到同一分区 → Partition 0\nConsumer → 单线程消费 Partition 0 → 保证顺序\n```\n\n### 重复消费与幂等\n\n消息队列保证 At-Least-Once（至少一次），因此消费者必须幂等。\n\n```\n消费消息 → 处理业务 → 幂等校验 → 提交 offset\n```\n\n### 消息积压处理\n\n#### 紧急处理\n```\n1. 临时扩容消费者实例\n2. 降级非核心链路\n3. 跳过历史消息，先追实时\n```\n\n#### 长期方案\n```\n1. 优化消费逻辑（批量处理）\n2. 合理设置分区数和消费者数\n3. 监控积压告警\n```\n\n### 消息可靠性保障\n\n| 环节 | 方案 |\n|------|------|\n| 生产端 | 确认机制(ACK) + 本地消息表 |\n| 存储端 | 持久化 + 副本 |\n| 消费端 | 手动提交 offset + 幂等 |\n\n### 参考阅读\n\n- Kafka Documentation: Ordering Guarantees\n- RocketMQ 官方文档：顺序消息\n- 《数据密集型应用系统设计》第11章",
+        "example":  ""
+    },
+    {
+        "id":  "concurrency-distributed-lock",
+        "title":  "分布式锁实现",
+        "category":  "02 并发与幂等",
+        "difficulty":  "高级",
+        "order":  10,
+        "description":  "掌握基于 Redis、Zookeeper、数据库的分布式锁实现方案与对比",
+        "content":  "## 分布式锁实现\n\n### 为什么需要分布式锁\n\n单机锁（synchronized / mutex）只能保证单进程内的互斥。分布式系统中，多个服务实例需要访问共享资源，需要分布式锁。\n\n### 分布式锁的必要条件\n\n1. **互斥性**：同一时刻只有一个客户端持有锁\n2. **避免死锁**：锁有过期时间，持有者宕机后自动释放\n3. **公平性**（可选）：按请求顺序获取锁\n4. **可重入性**（可选）：持有者可多次获取同一把锁\n\n### 方案一：Redis 分布式锁\n\n#### 基础实现（SETNX + 过期时间）\n\n```\nSET lock_key unique_value NX PX 30000\n```\n\n- `NX`：不存在才设置\n- `PX 30000`：30 秒过期\n- `unique_value`：唯一标识，用于安全释放\n\n#### 释放锁（Lua 保证原子性）\n\n```lua\nif redis.call(\u0027get\u0027, KEYS[1]) == ARGV[1] then\n  return redis.call(\u0027del\u0027, KEYS[1])\nelse\n  return 0\nend\n```\n\n#### Redisson（推荐）\n\nRedisson 提供了完善的分布式锁实现：\n- 可重入锁\n- 公平锁\n- 看门狗自动续期\n- 读写锁\n\n### 方案二：Zookeeper 分布式锁\n\n基于临时顺序节点：\n```\n1. 创建临时顺序节点 /lock/node-001\n2. 检查是否是最小节点 → 是则获取锁\n3. 不是则监听前一个节点的删除事件\n4. 前一个节点删除时被唤醒，再次检查\n```\n\n### 方案三：数据库分布式锁\n\n```\n-- 利用唯一索引\nINSERT INTO distributed_lock(lock_key, holder, expires_at)\nVALUES(\u0027my_resource\u0027, \u0027instance-1\u0027, NOW() + 30);\n```\n\n### 方案对比\n\n| 维度 | Redis | Zookeeper | 数据库 |\n|------|-------|-----------|--------|\n| 性能 | 最高 | 中 | 低 |\n| 可靠性 | 中（需Redlock） | 高 | 高 |\n| 复杂度 | 低 | 高 | 低 |\n| 适用场景 | 高并发、允许偶尔失效 | 强一致要求 | 简单场景 |\n\n### 参考阅读\n\n- Martin Kleppmann: How to do distributed locking\n- Redis Documentation: Distributed Locks\n- Redisson Wiki",
+        "example":  ""
+    }
+]

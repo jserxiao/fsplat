@@ -1,0 +1,60 @@
+# ===== Go =====
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+vendor/
+go.work
+go.work.sum
+
+# ===== Wails =====
+build/bin/
+build/windows/installer/output/
+*.syso
+wailsjs_gen/
+# 保留 build 目录结构和配置，但排除编译产物
+!build/appicon.png
+!build/README.md
+!build/darwin/
+!build/windows/icon.ico
+!build/windows/info.json
+!build/windows/wails.exe.manifest
+!build/windows/installer/project.nsi
+!build/windows/installer/wails_tools.nsh
+
+# ===== 前端 =====
+frontend/node_modules/
+frontend/dist/
+frontend/package.json.md5
+frontend/wailsjs/
+
+# ===== IDE =====
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== 用户数据 =====
+build/bin/data_imported/
+data_imported/
+
+# ===== 临时文件 =====
+*.tmp
+*.log
+*.bak
+*.orig
+
+# ===== 导出工具 =====
+tools/exporter/output/
+
+# ===== 自定义服务运行时 =====
+.api_services/

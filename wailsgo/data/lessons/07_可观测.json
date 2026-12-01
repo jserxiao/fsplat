@@ -1,0 +1,82 @@
+[
+  {
+    "id": "obs-intro",
+    "title": "可观测性概述",
+    "category": "07 可观测",
+    "difficulty": "入门",
+    "order": 1,
+    "description": "理解可观测性与监控的区别，建立系统可观测性思维",
+    "content": "## 可观测性概述\n\n### 监控 vs 可观测\n\n| 维度 | 监控(Monitoring) | 可观测(Observability) |\n|------|------|------|\n| 目标 | 知道系统是否正常 | 理解为什么不正常 |\n| 方式 | 预设指标和告警 | 探索式分析 |\n| 视角 | 黑盒(外部行为) | 白盒(内部状态) |\n\n### 可观测性定义\n\n> 可观测性是从系统外部行为推断内部状态的能力。\n\n### 可观测三支柱\n\n```\nMetrics（指标）→ 量化「发生了什么」\nLogs（日志）  → 记录「细节是什么」\nTraces（链路）→ 追踪「在哪里发生」\n```\n\n### 为什么需要可观测\n\n- 快速定位故障（MTTR 降低）\n- 理解系统行为\n- 容量规划和性能优化\n- 验证部署效果\n\n### 可观测性成熟度\n\n| 级别 | 说明 |\n|------|------|\n| L0 | 无监控，出问题才发现 |\n| L1 | 基础监控（CPU/内存/磁盘） |\n| L2 | 应用监控（QPS/延迟/错误率） |\n| L3 | 三支柱联动 |\n| L4 | 主动发现（异常检测、预测） |\n\n### 关键指标\n\n#### USE 方法（资源）\n```\nU: Utilization 使用率\nS: Saturation 饱和度\nE: Errors 错误\n```\n\n#### RED 方法（服务）\n```\nR: Rate 请求率\nE: Errors 错误率\nD: Duration 延迟\n```\n\n### 参考阅读\n\n- Google SRE Book 第6章\n- 《Observability Engineering》Charity Majors\n- Cindy Sridharan: Distributed Systems Observability",
+    "example": ""
+  },
+  {
+    "id": "obs-logging-basics",
+    "title": "日志基础与结构化",
+    "category": "07 可观测",
+    "difficulty": "入门",
+    "order": 2,
+    "description": "掌握日志级别、结构化日志与日志排查基本方法",
+    "content": "## 日志基础与结构化\n\n### 日志级别\n\n| 级别 | 说明 | 示例 |\n|------|------|------|\n| DEBUG | 调试信息 | 变量值、流程分支 |\n| INFO | 正常业务事件 | 用户登录、订单创建 |\n| WARN | 异常但可恢复 | 重试成功、降级 |\n| ERROR | 需要关注的错误 | DB连接失败、外部API超时 |\n| FATAL | 致命错误 | 服务无法启动 |\n\n### 结构化日志\n\n```\n# 非结构化（不推荐）\n2024-06-01 Login failed for user 1234\n\n# 结构化（推荐）\n{\"ts\":\"2024-06-01T10:00:00Z\",\"level\":\"WARN\",\"event\":\"login_failed\",\"user_id\":1234,\"ip\":\"1.2.3.4\",\"reason\":\"bad_password\"}\n```\n\n### 日志最佳实践\n\n- 每条日志带时间戳、级别、上下文\n- 关键字段单独提取（user_id, request_id）\n- 不要记录密码、Token 等敏感信息\n- 日志要能追踪一次完整请求(request_id)\n\n### 请求追踪 ID\n\n```\n请求入口 → 生成 request_id → 传递到所有服务 → 所有日志都带 request_id\n\n日志查询：request_id=abc123 → 获取整条链路的所有日志\n```\n\n### 日志排查流程\n\n```\n1. 确定时间范围\n2. 按级别过滤（先看 ERROR）\n3. 用 request_id 关联\n4. 查看 INFO/WARN 补充上下文\n```\n\n### 参考阅读\n\n- 12-Factor App: Logs\n- 《Observability Engineering》第5章\n- OWASP: Logging Cheat Sheet",
+    "example": ""
+  },
+  {
+    "id": "obs-metrics-basics",
+    "title": "指标监控与 Prometheus 基础",
+    "category": "07 可观测",
+    "difficulty": "入门",
+    "order": 3,
+    "description": "掌握 Prometheus 指标类型、PromQL 基础与监控仪表盘",
+    "content": "## 指标监控与 Prometheus 基础\n\n### Prometheus 架构\n\n```\n应用暴露 /metrics → Prometheus 拉取 → 时序数据库 → Grafana 可视化\n```\n\n### 指标类型\n\n| 类型 | 说明 | 示例 |\n|------|------|------|\n| Counter | 只增不减 | http_requests_total |\n| Gauge | 可增可减 | memory_usage_bytes |\n| Histogram | 分桶统计 | http_duration_seconds |\n| Summary | 分位数 | http_duration_p99 |\n\n### 暴露指标\n\n```\n# /metrics\nhttp_requests_total{method=\"GET\",status=\"200\"} 12345\nhttp_requests_total{method=\"GET\",status=\"500\"} 3\nmemory_usage_bytes 73400320\nhttp_duration_seconds_bucket{le=\"0.1\"} 12000\nhttp_duration_seconds_bucket{le=\"0.5\"} 12300\n```\n\n### PromQL 基础\n\n```promql\n# QPS（每秒请求）\nrate(http_requests_total[5m])\n\n# 错误率\nrate(http_requests_total{status=\"500\"}[5m]) / rate(http_requests_total[5m])\n\n# P99延迟\nhistogram_quantile(0.99, rate(http_duration_seconds_bucket[5m]))\n\n# CPU使用率\n100 - (avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)\n```\n\n### Grafana 仪表盘\n\n```\nPrometheus 数据源 → PromQL 查询 → 折线图/面板 → 告警规则\n```\n\n### 监控分层\n\n| 层级 | 指标 |\n|------|------|\n| 基础设施 | CPU、内存、磁盘、网络 |\n| 中间件 | DB连接数、Redis命中率、MQ积压 |\n| 应用 | QPS、延迟、错误率 |\n| 业务 | 订单量、支付成功率 |\n\n### 参考阅读\n\n- Prometheus 官方文档\n- 《Prometheus: Up & Running》\n- Grafana Documentation",
+    "example": ""
+  },
+    {
+        "id":  "obs-three-pillars",
+        "title":  "可观测三支柱：Metrics/Logs/Traces",
+        "category":  "07 可观测",
+        "difficulty":  "进阶",
+        "order":  4,
+        "description":  "理解 Metrics、Logging、Tracing 三大可观测支柱及其协同",
+        "content":  "## 可观测三支柱\n\n可观测性(Observability) 是从系统外部行为推断内部状态的能力。参考《Observability Engineering》。\n\n### 三支柱对比\n\n| 维度 | Metrics | Logs | Traces |\n|------|---------|------|--------|\n| 用途 | 监控告警 | 事件记录 | 请求追踪 |\n| 数据量 | 小(聚合) | 大(每事件) | 中(采样) |\n| 查询 | 时序聚合 | 全文检索 | 调用链 |\n| 成本 | 低 | 高 | 中 |\n| 工具 | Prometheus | ELK, Loki | Jaeger, Tempo |\n\n### Metrics（指标）\n\n#### 四种指标类型\n\n| 类型 | 说明 | 示例 |\n|------|------|------|\n| Counter | 只增不减 | 请求总数、错误数 |\n| Gauge | 可增可减 | CPU 使用率、队列长度 |\n| Histogram | 分桶统计 | 请求延迟分布 |\n| Summary | 分位数 | P99 延迟 |\n\n### Logging（日志）\n\n#### 日志级别\n\n| 级别 | 用途 |\n|------|------|\n| ERROR | 影响功能的错误 |\n| WARN | 潜在问题 |\n| INFO | 业务事件 |\n| DEBUG | 调试信息 |\n\n\u003e 生产环境通常只开 INFO 及以上。\n\n### Tracing（链路追踪）\n\n```\n用户请求 → API Gateway → 订单服务 → 库存服务\n                              → 支付服务 → 风控服务\n```\n\n每个服务在 Span 中记录耗时，串联成 Trace。\n\n### 三者协同\n\n1. Metrics 发现异常（P99 延迟飙升）\n2. Traces 定位到哪个服务慢\n3. Logs 查看该服务的具体错误\n\n### OpenTelemetry\n\n统一 Metrics + Logs + Traces 的数据采集标准。\n\n### 参考阅读\n\n- 《Observability Engineering》Charity Majors 等\n- Google SRE Book 第6章 Monitoring\n- OpenTelemetry 官方文档",
+        "example":  ""
+    },
+    {
+        "id":  "obs-alerting-slo",
+        "title":  "告警体系与 SLO/SLI",
+        "category":  "07 可观测",
+        "difficulty":  "高级",
+        "order":  5,
+        "description":  "掌握 SLO/SLI/SLA 概念和告警设计最佳实践",
+        "content":  "## 告警体系与 SLO/SLI\n\n### SLI / SLO / SLA\n\n| 概念 | 含义 | 示例 |\n|------|------|------|\n| SLI(Service Level Indicator) | 服务水平指标 | 请求成功率 99.9% |\n| SLO(Service Level Objective) | 服务水平目标 | 月可用性 ≥ 99.9% |\n| SLA(Service Level Agreement) | 服务水平协议 | 合同约定 99.5%，否则赔偿 |\n\n\u003e SLO 应比 SLA 更严格，留出安全余量。\n\n### Error Budget（错误预算）\n\nSLO 99.9% 意味着每月允许 43 分钟不可用。这 43 分钟就是「错误预算」。\n\n- 预算未用完 → 可以冒险上线新功能\n- 预算快用完 → 冻结新功能，专注稳定性\n\n### 告警设计原则\n\n#### 黄金信号(Golden Signals)\n\n参考 Google SRE Book，四个最核心的监控指标：\n\n| 信号 | 说明 |\n|------|------|\n| 延迟(Latency) | 请求处理时间 |\n| 流量(Traffic) | 请求量/QPS |\n| 错误(Errors) | 错误率 |\n| 饱和度(Saturation) | 资源使用率 |\n\n#### 告警分级\n\n| 级别 | 响应 |\n|------|------|\n| P0 | 电话叫醒，5分钟响应 |\n| P1 | 短信通知，30分钟响应 |\n| P2 | 邮件通知，工作时间处理 |\n| P3 | 仪表盘看，不告警 |\n\n### 参考阅读\n\n- Google SRE Book 第3-4章\n- 《Observability Engineering》第4章\n- Prometheus Alerting Rules",
+        "example":  ""
+    },
+    {
+        "id":  "obs-logging-elk",
+        "title":  "日志聚合与 ELK 栈",
+        "category":  "07 可观测",
+        "difficulty":  "进阶",
+        "order":  6,
+        "description":  "掌握日志聚合架构、ELK/Loki 栈原理与结构化日志最佳实践",
+        "content":  "## 日志聚合与 ELK 栈\n\n### 为什么需要日志聚合\n\n- 服务器分散，排查问题需要逐台登录\n- 日志量大，grep 不够用\n- 需要跨服务关联日志\n\n### 日志聚合架构\n\n```\n应用 → 日志采集 → 消息队列 → 日志存储 → 搜索/可视化\n```\n\n### ELK Stack\n\n| 组件 | 作用 |\n|------|------|\n| Elasticsearch | 全文搜索和分析引擎 |\n| Logstash | 日志收集和处理管道 |\n| Kibana | 可视化仪表盘 |\n\n#### EFK 变体\n\n用 Fluentd/Fluent Bit 替代 Logstash（更轻量）：\n```\n应用 → Fluent Bit → Elasticsearch → Kibana\n```\n\n### Grafana Loki（轻量替代）\n\nLoki 不索引日志内容，只索引标签：\n- **ELK**：全文索引，功能强但资源消耗大\n- **Loki**：只索引标签，成本低但搜索能力弱\n\n### 结构化日志\n\n#### 不要写无结构文本\n\n```\n# 不好的做法\nlog.Println(\"User 1234 login failed, reason: bad password\")\n\n# 好的做法：结构化 JSON\nlog.Info(\"login_failed\", {\n  \"user_id\": 1234,\n  \"reason\": \"bad_password\",\n  \"ip\": \"1.2.3.4\",\n  \"timestamp\": \"2024-06-01T10:00:00Z\"\n})\n```\n\n### 日志级别使用\n\n| 级别 | 使用场景 |\n|------|----------|\n| ERROR | 系统错误、需人工介入 |\n| WARN | 异常但可恢复 |\n| INFO | 关键业务事件 |\n| DEBUG | 调试信息（生产默认关闭） |\n\n### 日志采样\n\n高 QPS 场景全量记录日志成本太高：\n- 错误日志全量保留\n- 正常请求日志 1% 采样\n\n### 参考阅读\n\n- Elastic Stack Documentation\n- Grafana Loki Documentation\n- 《Observability Engineering》第5章",
+        "example":  ""
+    },
+    {
+        "id":  "obs-distributed-tracing",
+        "title":  "分布式追踪实战",
+        "category":  "07 可观测",
+        "difficulty":  "高级",
+        "order":  7,
+        "description":  "掌握 OpenTelemetry/Jaeger 分布式追踪原理与落地实践",
+        "content":  "## 分布式追踪实战\n\n### 为什么需要追踪\n\n微服务架构下一个用户请求可能经过多个服务：\n```\n用户 → API Gateway → 订单服务 → 库存服务\n                      → 支付服务 → 风控服务\n```\n\n哪个服务慢？哪个服务出错？没有追踪就无从知晓。\n\n### 追踪核心概念\n\n| 概念 | 说明 |\n|------|------|\n| Trace | 一次完整的请求链路 |\n| Span | 链路中的一个操作（一个服务的处理） |\n| Span Context | 传递追踪上下文（trace_id, span_id） |\n| Baggage | 跨服务传递的业务上下文 |\n\n### Trace 示例\n\n```\nTrace: trace-abc123\n├─ Span: API Gateway (12ms)\n│  ├─ Span: 订单服务 (8ms)\n│  │  ├─ Span: 库存服务 (3ms)\n│  │  └─ Span: 支付服务 (4ms)\n│  │     └─ Span: 风控服务 (2ms)\n│  └─ Span: 响应序列化 (1ms)\n```\n\n### 上下文传递\n\n通过 HTTP Header 或 RPC Metadata 传递：\n```\ntraceparent: 00-trace-abc123-span-123456-01\n```\n\n### OpenTelemetry\n\nOpenTelemetry (OTel) 是 CNCF 的可观测标准：\n- 统一 Metrics + Logs + Traces 数据采集\n- 厂商中立，可对接 Jaeger/Tempo/Prometheus\n- 多语言 SDK\n\n#### 代码示例\n\n```go\ntracer := otel.Tracer(\"my-service\")\nctx, span := tracer.Start(context.Background(), \"processOrder\")\ndefer span.End()\n\nspan.SetAttributes(\n  attribute.String(\"order_id\", orderID),\n  attribute.Int(\"amount\", amount),\n)\n// 调用下游服务时传入 ctx，自动传递 trace context\n```\n\n### 追踪采样策略\n\n| 策略 | 说明 |\n|------|------|\n| AlwaysOn | 全量采样（生产不推荐） |\n| AlwaysOff | 不采样 |\n| TraceIDRatio | 按比例采样（如 1%） |\n| ParentBased | 跟随父 Span 的采样决策 |\n\n### 参考阅读\n\n- OpenTelemetry 官方文档\n- Jaeger Documentation\n- Dapper 论文 (Google)",
+        "example":  ""
+    },
+    {
+        "id":  "obs-chaos-engineering",
+        "title":  "混沌工程与故障演练",
+        "category":  "07 可观测",
+        "difficulty":  "高级",
+        "order":  8,
+        "description":  "掌握混沌工程理念、Chaos Mesh 实践与故障注入方法",
+        "content":  "## 混沌工程与故障演练\n\n### 什么是混沌工程\n\n混沌工程是在生产环境主动注入故障，验证系统弹性的工程实践。\n\n\u003e **核心理念**：与其等故障发生再救火，不如主动制造故障提前发现弱点。\n\n### Netflix Chaos Monkey\n\nNetflix 首创混沌工程，在生产环境随机杀掉实例：\n- 验证服务是否能自动恢复\n- 验证是否有单点故障\n- 验证监控告警是否及时\n\n### 故障注入类型\n\n| 类型 | 说明 | 工具 |\n|------|------|------|\n| Pod 杀死 | 随机终止 Pod | Chaos Mesh |\n| 网络延迟 | 注入网络延迟 | tc, Chaos Mesh |\n| 网络分区 | 断开节点间网络 | Chaos Mesh |\n| CPU 满载 | 消耗 CPU 资源 | stress-ng |\n| 磁盘故障 | 填满磁盘 / IO 慢 | Chaos Mesh |\n| DNS 故障 | DNS 解析失败 | toxiproxy |\n\n### Chaos Mesh 架构\n\n```yaml\napiVersion: chaos-mesh.org/v1alpha1\nkind: PodChaos\nmetadata:\n  name: pod-kill-example\nspec:\n  action: pod-kill\n  mode: one\n  selector:\n    namespaces:\n      - default\n    labelSelectors:\n      app: my-service\n  scheduler:\n    cron: \u0027@every 10m\u0027\n```\n\n### 混沌实验流程\n\n```\n1. 假设：订单服务在 1 个实例宕机后仍可用\n2. 稳态：成功率 \u003e 99.9%，P99 \u003c 200ms\n3. 注入故障：杀死 1 个订单服务 Pod\n4. 观察：监控指标是否符合稳态\n5. 分析：不符合则修复，符合则加大范围\n```\n\n### 渐进式原则\n\n- 先在测试环境演练\n- 先非核心业务时间\n- 先小范围（1 个实例）→ 逐步扩大\n- 必须有回滚预案\n\n### 参考阅读\n\n- 《Chaos Engineering》Casey Rosenthal\n- Chaos Mesh 官方文档\n- Netflix Tech Blog: Chaos Engineering",
+        "example":  ""
+    }
+]
