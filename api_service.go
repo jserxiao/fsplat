@@ -56,6 +56,15 @@ type ServiceResult struct {
 	Error   string `json:"error"`
 }
 
+// ServiceFileInfo 服务文件信息
+type ServiceFileInfo struct {
+	Name     string `json:"name"`     // 文件或目录名
+	Path     string `json:"path"`     // 相对于服务目录的路径
+	IsDir    bool   `json:"isDir"`    // 是否是目录
+	Size     int64  `json:"size"`     // 文件大小（字节）
+	Children []ServiceFileInfo `json:"children"` // 子文件（仅目录）
+}
+
 // ===== 服务管理器 =====
 
 type apiServiceManager struct {
@@ -192,6 +201,15 @@ func (m *apiServiceManager) UpdateService(svc ApiService) ServiceResult {
 	svc.Logs = old.Logs
 	m.services[svc.ID] = &svc
 	m.saveServicesLocked()
+
+	// 如果服务代码目录已存在（说明之前已启动过），重新生成 main.go 同步到磁盘
+	svcDir := filepath.Join(m.baseDir, svc.ID)
+	if _, err := os.Stat(svcDir); err == nil {
+		sourceCode := generateServiceCode(&svc)
+		mainPath := filepath.Join(svcDir, "main.go")
+		os.WriteFile(mainPath, []byte(sourceCode), 0644)
+	}
+
 	return ServiceResult{Success: true, Message: "服务配置已更新"}
 }
 
@@ -447,6 +465,21 @@ func (m *apiServiceManager) StopService(id string) ServiceResult {
 	return ServiceResult{Success: true, Message: "服务已停止"}
 }
 
+// StopAllServices 停止所有运行中的服务（应用关闭时调用）
+func (m *apiServiceManager) StopAllServices() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	for _, svc := range m.services {
+		if svc.PID > 0 {
+			m.stopProcess(svc.PID)
+			svc.Status = "stopped"
+			svc.PID = 0
+		}
+	}
+	m.saveServicesLocked()
+}
+
 // TestService 测试某条路由（发送请求）
 func (m *apiServiceManager) TestService(id, method, path string) ServiceResult {
 	m.mu.RLock()
@@ -488,6 +521,196 @@ func (m *apiServiceManager) GetServiceLogs(id string) []ServiceLog {
 	return svc.Logs
 }
 
+// ===== 文件管理 =====
+
+// GetServiceFiles 获取服务目录下的文件树
+func (m *apiServiceManager) GetServiceFiles(serviceID string) []ServiceFileInfo {
+	m.mu.RLock()
+	_, ok := m.services[serviceID]
+	m.mu.RUnlock()
+	if !ok {
+		return nil
+	}
+	svcDir := filepath.Join(m.baseDir, serviceID)
+	return buildFileTree(svcDir, "")
+}
+
+// buildFileTree 递归构建文件树
+func buildFileTree(baseDir, relPath string) []ServiceFileInfo {
+	fullPath := filepath.Join(baseDir, relPath)
+	entries, err := os.ReadDir(fullPath)
+	if err != nil {
+		return nil
+	}
+	var result []ServiceFileInfo
+	for _, entry := range entries {
+		// 跳过编译产物
+		name := entry.Name()
+		if name == "server.exe" || strings.HasSuffix(name, ".exe") {
+			continue
+		}
+		childRel := name
+		if relPath != "" {
+			childRel = relPath + "/" + name
+		}
+		info := ServiceFileInfo{
+			Name: name,
+			Path: childRel,
+			IsDir: entry.IsDir(),
+		}
+		if entry.IsDir() {
+			info.Children = buildFileTree(baseDir, childRel)
+		} else {
+			stat, _ := entry.Info()
+			if stat != nil {
+				info.Size = stat.Size()
+			}
+		}
+		result = append(result, info)
+	}
+	return result
+}
+
+// ReadServiceFile 读取服务文件内容
+func (m *apiServiceManager) ReadServiceFile(serviceID, filePath string) ServiceResult {
+	m.mu.RLock()
+	_, ok := m.services[serviceID]
+	m.mu.RUnlock()
+	if !ok {
+		return ServiceResult{Error: "服务不存在"}
+	}
+	svcDir := filepath.Join(m.baseDir, serviceID)
+	fullPath := filepath.Join(svcDir, filePath)
+	// 安全检查：确保路径在服务目录内
+	if !strings.HasPrefix(filepath.Clean(fullPath), filepath.Clean(svcDir)) {
+		return ServiceResult{Error: "非法路径"}
+	}
+	data, err := os.ReadFile(fullPath)
+	if err != nil {
+		return ServiceResult{Error: "读取文件失败: " + err.Error()}
+	}
+	return ServiceResult{Success: true, Message: string(data)}
+}
+
+// SaveServiceFile 保存服务文件内容
+func (m *apiServiceManager) SaveServiceFile(serviceID, filePath, content string) ServiceResult {
+	m.mu.RLock()
+	svc, ok := m.services[serviceID]
+	m.mu.RUnlock()
+	if !ok {
+		return ServiceResult{Error: "服务不存在"}
+	}
+	svcDir := filepath.Join(m.baseDir, serviceID)
+	fullPath := filepath.Join(svcDir, filePath)
+	// 安全检查：确保路径在服务目录内
+	if !strings.HasPrefix(filepath.Clean(fullPath), filepath.Clean(svcDir)) {
+		return ServiceResult{Error: "非法路径"}
+	}
+	// 确保目录存在
+	os.MkdirAll(filepath.Dir(fullPath), 0755)
+	if err := os.WriteFile(fullPath, []byte(content), 0644); err != nil {
+		return ServiceResult{Error: "保存文件失败: " + err.Error()}
+	}
+
+	// 如果保存的是 main.go，从文件内容反向解析路由 handler 同步到内存
+	wasRunning := false
+	if strings.HasSuffix(filePath, "main.go") {
+		m.mu.Lock()
+		syncRoutesFromCode(svc, content)
+		svc.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
+		m.saveServicesLocked()
+		wasRunning = svc.Status == "running"
+		if wasRunning {
+			svc.Status = "compiling"
+		}
+		m.mu.Unlock()
+	} else {
+		m.mu.Lock()
+		svc.UpdatedAt = time.Now().Format("2006-01-02 15:04:05")
+		m.saveServicesLocked()
+		wasRunning = svc.Status == "running"
+		if wasRunning {
+			svc.Status = "compiling"
+		}
+		m.mu.Unlock()
+	}
+
+	// 如果服务正在运行，保存后自动重启
+	if wasRunning {
+		m.addLog(serviceID, "info", "文件已保存，正在重启服务...")
+		go func() {
+			// 先停止旧进程
+			m.mu.RLock()
+			pid := svc.PID
+			m.mu.RUnlock()
+			if pid > 0 {
+				m.stopProcess(pid)
+			}
+			// 重新启动
+			m.StartService(serviceID)
+		}()
+		return ServiceResult{Success: true, Message: "文件已保存，服务正在重启..."}
+	}
+
+	return ServiceResult{Success: true, Message: "文件已保存"}
+}
+
+// CreateServiceFile 创建文件或目录
+func (m *apiServiceManager) CreateServiceFile(serviceID, filePath string, isDir bool) ServiceResult {
+	m.mu.RLock()
+	_, ok := m.services[serviceID]
+	m.mu.RUnlock()
+	if !ok {
+		return ServiceResult{Error: "服务不存在"}
+	}
+	svcDir := filepath.Join(m.baseDir, serviceID)
+	fullPath := filepath.Join(svcDir, filePath)
+	// 安全检查：确保路径在服务目录内
+	if !strings.HasPrefix(filepath.Clean(fullPath), filepath.Clean(svcDir)) {
+		return ServiceResult{Error: "非法路径"}
+	}
+	// 检查是否已存在
+	if _, err := os.Stat(fullPath); err == nil {
+		return ServiceResult{Error: "文件或目录已存在"}
+	}
+	if isDir {
+		if err := os.MkdirAll(fullPath, 0755); err != nil {
+			return ServiceResult{Error: "创建目录失败: " + err.Error()}
+		}
+	} else {
+		// 确保父目录存在
+		os.MkdirAll(filepath.Dir(fullPath), 0755)
+		if err := os.WriteFile(fullPath, []byte(""), 0644); err != nil {
+			return ServiceResult{Error: "创建文件失败: " + err.Error()}
+		}
+	}
+	return ServiceResult{Success: true, Message: "创建成功"}
+}
+
+// DeleteServiceFile 删除文件或目录
+func (m *apiServiceManager) DeleteServiceFile(serviceID, filePath string) ServiceResult {
+	m.mu.RLock()
+	_, ok := m.services[serviceID]
+	m.mu.RUnlock()
+	if !ok {
+		return ServiceResult{Error: "服务不存在"}
+	}
+	svcDir := filepath.Join(m.baseDir, serviceID)
+	fullPath := filepath.Join(svcDir, filePath)
+	// 安全检查：确保路径在服务目录内
+	if !strings.HasPrefix(filepath.Clean(fullPath), filepath.Clean(svcDir)) {
+		return ServiceResult{Error: "非法路径"}
+	}
+	// 不允许删除 main.go 和 go.mod
+	if filePath == "main.go" || filePath == "go.mod" || filePath == "go.sum" {
+		return ServiceResult{Error: "不允许删除核心文件"}
+	}
+	if err := os.RemoveAll(fullPath); err != nil {
+		return ServiceResult{Error: "删除失败: " + err.Error()}
+	}
+	return ServiceResult{Success: true, Message: "删除成功"}
+}
+
 // ===== Wails 绑定方法 =====
 
 func (a *App) GetApiServices() []ApiService {
@@ -524,6 +747,26 @@ func (a *App) TestApiRoute(id string, method string, path string) ServiceResult 
 
 func (a *App) GetApiServiceLogs(id string) []ServiceLog {
 	return apiMgr.GetServiceLogs(id)
+}
+
+func (a *App) GetServiceFiles(serviceID string) []ServiceFileInfo {
+	return apiMgr.GetServiceFiles(serviceID)
+}
+
+func (a *App) ReadServiceFile(serviceID string, filePath string) ServiceResult {
+	return apiMgr.ReadServiceFile(serviceID, filePath)
+}
+
+func (a *App) SaveServiceFile(serviceID string, filePath string, content string) ServiceResult {
+	return apiMgr.SaveServiceFile(serviceID, filePath, content)
+}
+
+func (a *App) CreateServiceFile(serviceID string, filePath string, isDir bool) ServiceResult {
+	return apiMgr.CreateServiceFile(serviceID, filePath, isDir)
+}
+
+func (a *App) DeleteServiceFile(serviceID string, filePath string) ServiceResult {
+	return apiMgr.DeleteServiceFile(serviceID, filePath)
 }
 
 // ===== 日志写入器 =====

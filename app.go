@@ -32,6 +32,8 @@ func (a *App) startup(ctx context.Context) {
 
 // shutdown is called when the app is closing
 func (a *App) shutdown(ctx context.Context) {
+	// 停止所有运行中的自定义服务
+	apiMgr.StopAllServices()
 	if a.db != nil {
 		a.db.Close()
 	}

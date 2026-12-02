@@ -194,7 +194,7 @@ func generateServiceCode(svc *ApiService) string {
 	body.WriteString("\t}\n\n")
 
 	body.WriteString("\tif err := srv.ListenAndServe(); err != nil {\n")
-	body.WriteString("\t\tlog.Printf(\"服务启动失败: %%v\", err)\n")
+	body.WriteString("\t\tlog.Printf(\"服务启动失败: %v\", err)\n")
 	body.WriteString("\t\tos.Exit(1)\n")
 	body.WriteString("\t}\n")
 	body.WriteString("}\n")
@@ -210,14 +210,8 @@ func generateServiceCode(svc *ApiService) string {
 		}
 	}
 
-	// 收集需要的用户 import（通过包名检测）
-	usedUserImports := []string{}
-	for _, imp := range userImports {
-		pkgName := importToPkgName(imp)
-		if pkgName != "" && isPkgUsedInCode(codeStr, pkgName) {
-			usedUserImports = append(usedUserImports, imp)
-		}
-	}
+	// 收集需要的用户 import（全部写入，保持与界面一致）
+	usedUserImports := userImports
 
 	// 排序 import
 	sort.Strings(usedStdImports)
@@ -322,4 +316,137 @@ func isStdImport(imp string) bool {
 		}
 	}
 	return false
+}
+
+// parseHandlersFromCode 从生成的 main.go 源码中反向解析每个路由的 handler 代码
+// 返回 map[handlerName] => handler 代码（去除了缩进）
+func parseHandlersFromCode(source string) map[string]string {
+	result := make(map[string]string)
+	lines := strings.Split(source, "\n")
+
+	i := 0
+	for i < len(lines) {
+		line := lines[i]
+		// 查找 func handle_xxx_yyy(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(line, "func handle_") && strings.Contains(line, "(w http.ResponseWriter, r *http.Request) {") {
+			// 提取函数名
+			funcName := strings.TrimSpace(strings.TrimPrefix(line, "func "))
+			funcName = strings.TrimSuffix(funcName, "(w http.ResponseWriter, r *http.Request) {")
+			funcName = strings.TrimSpace(funcName)
+
+			// 收集函数体（直到匹配的 } ）
+			i++
+			var bodyLines []string
+			braceDepth := 1
+			for i < len(lines) && braceDepth > 0 {
+				bodyLine := lines[i]
+				// 统计大括号深度
+				for _, ch := range bodyLine {
+					if ch == '{' {
+						braceDepth++
+					} else if ch == '}' {
+						braceDepth--
+					}
+				}
+				if braceDepth <= 0 {
+					// 这是闭合大括号行，不包含
+					break
+				}
+				bodyLines = append(bodyLines, bodyLine)
+				i++
+			}
+
+			// 去除每行前的一个 tab 缩进（生成时添加的）
+			var handlerCode strings.Builder
+			for _, bl := range bodyLines {
+				trimmed := strings.TrimPrefix(bl, "\t")
+				if trimmed == bl {
+					// 可能是空格缩进，尝试去掉
+					trimmed = strings.TrimPrefix(bl, "    ")
+				}
+				handlerCode.WriteString(trimmed)
+				handlerCode.WriteString("\n")
+			}
+			result[funcName] = strings.TrimRight(handlerCode.String(), "\n")
+		}
+		i++
+	}
+	return result
+}
+
+// parseImportsFromCode 从 main.go 源码中解析 import 语句
+// 返回用户自定义的 import 路径列表（排除标准库）
+func parseImportsFromCode(source string) []string {
+	lines := strings.Split(source, "\n")
+	inImportBlock := false
+	var imports []string
+
+	for _, line := range lines {
+		trimmed := strings.TrimSpace(line)
+
+		// 检测 import 块开始
+		if trimmed == "import (" {
+			inImportBlock = true
+			continue
+		}
+
+		// 单行 import
+		if strings.HasPrefix(trimmed, "import ") && !inImportBlock {
+			impStr := strings.TrimPrefix(trimmed, "import ")
+			impStr = strings.TrimSpace(impStr)
+			// 去掉引号
+			impStr = strings.Trim(impStr, "\"")
+			if impStr != "" && !isStdImport(impStr) {
+				imports = append(imports, impStr)
+			}
+			continue
+		}
+
+		if inImportBlock {
+			if trimmed == ")" {
+				inImportBlock = false
+				continue
+			}
+			// 解析 import 行，可能是：
+			//   "fmt"
+			//   alias "github.com/pkg/imp"
+			//   _ "github.com/pkg/sideeffect"
+			impStr := trimmed
+			// 去掉注释
+			if idx := strings.Index(impStr, "//"); idx >= 0 {
+				impStr = strings.TrimSpace(impStr[:idx])
+			}
+			// 取最后一个引号对中的内容
+			firstQuote := strings.Index(impStr, "\"")
+			lastQuote := strings.LastIndex(impStr, "\"")
+			if firstQuote >= 0 && lastQuote > firstQuote {
+				impPath := impStr[firstQuote+1 : lastQuote]
+				if impPath != "" && !isStdImport(impPath) {
+					imports = append(imports, impPath)
+				}
+			}
+		}
+	}
+	return imports
+}
+
+// syncRoutesFromCode 从 main.go 源码中解析 handler 代码和 import，同步到服务配置中
+func syncRoutesFromCode(svc *ApiService, source string) {
+	// 同步 import
+	parsedImports := parseImportsFromCode(source)
+	if len(parsedImports) > 0 {
+		svc.Imports = parsedImports
+	}
+
+	// 同步路由 handler
+	parsed := parseHandlersFromCode(source)
+	if len(parsed) == 0 {
+		return
+	}
+	for i := range svc.Routes {
+		handlerName := generateHandlerName(svc.Routes[i])
+		if code, ok := parsed[handlerName]; ok {
+			svc.Routes[i].Handler = code
+		}
+	}
 }
