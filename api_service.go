@@ -25,11 +25,18 @@ type ApiService struct {
 	Imports     []string     `json:"imports"`   // 额外的 import 包，如 "github.com/gin-gonic/gin"
 	Middleware  []string     `json:"middleware"` // 中间件代码片段
 	GlobalCode  string       `json:"globalCode"` // 全局变量/初始化代码
+	EnvVars     []EnvVar     `json:"envVars"`   // 环境变量配置
 	Status      string       `json:"status"`    // "stopped" | "running" | "error" | "compiling"
 	PID         int          `json:"pid"`
 	CreatedAt   string       `json:"createdAt"`
 	UpdatedAt   string       `json:"updatedAt"`
 	Logs        []ServiceLog `json:"logs"`
+}
+
+// EnvVar 环境变量键值对
+type EnvVar struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
 }
 
 // ApiRoute 定义一条 API 路由
@@ -404,6 +411,16 @@ func (m *apiServiceManager) StartService(id string) ServiceResult {
 	m.addLog(id, "info", fmt.Sprintf("启动服务，端口 %d ...", svc.Port))
 	runCmd := exec.Command(exePath)
 	runCmd.Dir = svcDir
+	// 设置环境变量
+	if len(svc.EnvVars) > 0 {
+		env := os.Environ()
+		for _, ev := range svc.EnvVars {
+			if ev.Key != "" {
+				env = append(env, ev.Key+"="+ev.Value)
+			}
+		}
+		runCmd.Env = env
+	}
 	runCmd.Stdout = &serviceLogWriter{svcID: id, mgr: m, level: "info"}
 	runCmd.Stderr = &serviceLogWriter{svcID: id, mgr: m, level: "info"}
 
@@ -711,6 +728,41 @@ func (m *apiServiceManager) DeleteServiceFile(serviceID, filePath string) Servic
 	return ServiceResult{Success: true, Message: "删除成功"}
 }
 
+// RenameServiceFile 重命名文件或目录
+func (m *apiServiceManager) RenameServiceFile(serviceID, oldPath, newName string) ServiceResult {
+	m.mu.RLock()
+	_, ok := m.services[serviceID]
+	m.mu.RUnlock()
+	if !ok {
+		return ServiceResult{Error: "服务不存在"}
+	}
+	svcDir := filepath.Join(m.baseDir, serviceID)
+	oldFullPath := filepath.Join(svcDir, oldPath)
+	// 安全检查
+	if !strings.HasPrefix(filepath.Clean(oldFullPath), filepath.Clean(svcDir)) {
+		return ServiceResult{Error: "非法路径"}
+	}
+	// 不允许重命名核心文件
+	if oldPath == "main.go" || oldPath == "go.mod" || oldPath == "go.sum" {
+		return ServiceResult{Error: "不允许重命名核心文件"}
+	}
+	// 检查源文件是否存在
+	if _, err := os.Stat(oldFullPath); err != nil {
+		return ServiceResult{Error: "文件不存在"}
+	}
+	// 构建新路径
+	dir := filepath.Dir(oldFullPath)
+	newFullPath := filepath.Join(dir, newName)
+	// 检查目标是否已存在
+	if _, err := os.Stat(newFullPath); err == nil {
+		return ServiceResult{Error: "目标名称已存在"}
+	}
+	if err := os.Rename(oldFullPath, newFullPath); err != nil {
+		return ServiceResult{Error: "重命名失败: " + err.Error()}
+	}
+	return ServiceResult{Success: true, Message: "重命名成功"}
+}
+
 // ===== Wails 绑定方法 =====
 
 func (a *App) GetApiServices() []ApiService {
@@ -767,6 +819,10 @@ func (a *App) CreateServiceFile(serviceID string, filePath string, isDir bool) S
 
 func (a *App) DeleteServiceFile(serviceID string, filePath string) ServiceResult {
 	return apiMgr.DeleteServiceFile(serviceID, filePath)
+}
+
+func (a *App) RenameServiceFile(serviceID string, oldPath string, newName string) ServiceResult {
+	return apiMgr.RenameServiceFile(serviceID, oldPath, newName)
 }
 
 // ===== 日志写入器 =====

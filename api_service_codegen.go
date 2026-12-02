@@ -37,6 +37,22 @@ func generateServiceCode(svc *ApiService) string {
 	// 先生成所有代码（不含 import），用于后续检测哪些包被使用
 	var body strings.Builder
 
+	// === 环境变量自动读取 ===
+	if len(svc.EnvVars) > 0 {
+		body.WriteString("// ===== 环境变量（从 os.Getenv 读取） =====\n")
+		for _, ev := range svc.EnvVars {
+			ev.Key = strings.TrimSpace(ev.Key)
+			if ev.Key == "" {
+				continue
+			}
+			// 生成 var envXxx = os.Getenv("KEY")
+			varName := "env_" + strings.ReplaceAll(ev.Key, "-", "_")
+			varName = strings.ToLower(varName)
+			body.WriteString(fmt.Sprintf("var %s = os.Getenv(%q)\n", varName, ev.Key))
+		}
+		body.WriteString("\n")
+	}
+
 	// === 全局变量/初始化代码 ===
 	if svc.GlobalCode != "" {
 		body.WriteString("// ===== 用户全局代码 =====\n")
