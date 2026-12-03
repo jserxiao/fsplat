@@ -3,7 +3,7 @@ import { ref, computed } from 'vue'
 import {
   Plus, Trash2, Save, Route, Code2, Package, LayoutTemplate,
   ChevronRight, ChevronDown, Send, Loader2, Copy, Terminal,
-  Settings, Layers, FolderPlus,
+  Settings, Layers, FolderPlus, ListTree, ShieldCheck,
 } from 'lucide-vue-next'
 import CodeEditor from './CodeEditor.vue'
 
@@ -30,6 +30,66 @@ const emit = defineEmits([
   'remove-middleware', // (idx) => void
 ])
 
+// ===== 参数类型选项 =====
+const paramTypes = ['string', 'int', 'float', 'bool', 'json']
+const paramLocations = ['query', 'path', 'body', 'header']
+
+// 记录参数旧名称，用于改名时同步 handler 代码
+const paramNameOldMap = new WeakMap()
+
+// 参数名改变时，同步更新 handler 代码中的旧参数名引用
+function onParamNameChange(route, param) {
+  const oldName = paramNameOldMap.get(param)
+  const newName = param.name
+  if (oldName && oldName !== newName && route.handler) {
+    // 替换 handler 代码中 "oldName" 形式的引用（字符串字面量）
+    route.handler = route.handler.split('"' + oldName + '"').join('"' + newName + '"')
+  }
+  paramNameOldMap.set(param, newName)
+}
+
+// 参数名输入框获得焦点时记录当前值
+function onParamNameFocus(param) {
+  paramNameOldMap.set(param, param.name)
+}
+
+// ===== 路由参数管理 =====
+function addRouteParam(route) {
+  route.params = route.params || []
+  route.params.push({ name: '', type: 'string', location: 'query', required: false, default: '', desc: '' })
+}
+
+function removeRouteParam(route, idx) {
+  route.params.splice(idx, 1)
+}
+
+// 从路径自动提取路径参数
+function extractPathParams(path) {
+  const parts = path.split('/')
+  const params = []
+  for (const p of parts) {
+    if (p.startsWith(':') && p.length > 1) {
+      params.push(p.substring(1))
+    }
+  }
+  return params
+}
+
+// 自动同步路径参数到参数列表
+function syncPathParams(route) {
+  if (!route.path) return
+  const pathParamNames = extractPathParams(route.path)
+  route.params = route.params || []
+  // 添加缺失的路径参数
+  for (const name of pathParamNames) {
+    if (!route.params.some(p => p.name === name && p.location === 'path')) {
+      route.params.push({ name, type: 'string', location: 'path', required: true, default: '', desc: '' })
+    }
+  }
+  // 移除不存在的路径参数
+  route.params = route.params.filter(p => p.location !== 'path' || pathParamNames.includes(p.name))
+}
+
 // 路由模板数据
 const methods = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH']
 const newRoute = ref({ method: 'GET', path: '/api/hello', handler: '', desc: '' })
@@ -43,27 +103,47 @@ const routeTemplates = [
   {
     label: 'GET - 查询参数',
     method: 'GET', path: '/api/search', desc: '读取 URL 查询参数',
-    handler: 'q := r.URL.Query().Get("q")\npage := r.URL.Query().Get("page")\nif q == "" {\n\tjsonResp(w, map[string]interface{}{"error": "缺少参数 q"}, http.StatusBadRequest)\n\treturn\n}\njsonResp(w, map[string]interface{}{\n\t"query":   q,\n\t"page":    page,\n\t"results": []string{},\n\t"success": true,\n})',
+    handler: 'q := r.URL.Query().Get("q")\npage := r.URL.Query().Get("page")\njsonResp(w, map[string]interface{}{\n\t"query":   q,\n\t"page":    page,\n\t"results": []string{},\n\t"success": true,\n})',
+    params: [
+      { name: 'q', type: 'string', location: 'query', required: true, default: '', desc: '搜索关键词' },
+      { name: 'page', type: 'int', location: 'query', required: false, default: '1', desc: '页码' },
+    ],
   },
   {
     label: 'GET - 路径参数',
     method: 'GET', path: '/api/users/:id', desc: '读取路径参数 :id',
-    handler: 'parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")\nid := ""\nif len(parts) >= 3 {\n\tid = parts[2]\n}\nif id == "" {\n\tjsonResp(w, map[string]interface{}{"error": "缺少 ID"}, http.StatusBadRequest)\n\treturn\n}\njsonResp(w, map[string]interface{}{\n\t"id":      id,\n\t"name":    "用户" + id,\n\t"success": true,\n})',
+    handler: 'parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")\nid := ""\nif len(parts) >= 3 {\n\tid = parts[2]\n}\njsonResp(w, map[string]interface{}{\n\t"id":      id,\n\t"name":    "用户" + id,\n\t"success": true,\n})',
+    params: [
+      { name: 'id', type: 'int', location: 'path', required: true, default: '', desc: '用户ID' },
+    ],
   },
   {
     label: 'POST - 接收 JSON',
     method: 'POST', path: '/api/users', desc: '创建资源',
     handler: 'body, err := parseJSON(r)\nif err != nil {\n\tjsonResp(w, map[string]interface{}{"error": "JSON 解析失败"}, http.StatusBadRequest)\n\treturn\n}\nname := ""\nif v, ok := body["name"]; ok {\n\tname = fmt.Sprintf("%v", v)\n}\njsonResp(w, map[string]interface{}{\n\t"id":      time.Now().Unix(),\n\t"name":    name,\n\t"success": true,\n}, http.StatusCreated)',
+    autoValidate: false,
+    params: [
+      { name: 'name', type: 'string', location: 'body', required: true, default: '', desc: '用户名' },
+      { name: 'email', type: 'string', location: 'body', required: false, default: '', desc: '邮箱' },
+    ],
   },
   {
     label: 'POST - 表单提交',
     method: 'POST', path: '/api/login', desc: '表单登录',
     handler: 'r.ParseForm()\nusername := r.FormValue("username")\npassword := r.FormValue("password")\nif username == "admin" && password == "123456" {\n\tjsonResp(w, map[string]interface{}{\n\t\t"token":   "token...",\n\t\t"success": true,\n\t})\n} else {\n\tjsonResp(w, map[string]interface{}{"error": "密码错误"}, http.StatusUnauthorized)\n}',
+    autoValidate: false,
+    params: [
+      { name: 'username', type: 'string', location: 'body', required: true, default: '', desc: '用户名' },
+      { name: 'password', type: 'string', location: 'body', required: true, default: '', desc: '密码' },
+    ],
   },
   {
     label: 'DELETE - 删除资源',
     method: 'DELETE', path: '/api/users/:id', desc: '删除用户',
     handler: 'parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")\nid := ""\nif len(parts) >= 3 {\n\tid = parts[2]\n}\njsonResp(w, map[string]interface{}{\n\t"id":      id,\n\t"message": "删除成功",\n\t"success": true,\n})',
+    params: [
+      { name: 'id', type: 'int', location: 'path', required: true, default: '', desc: '用户ID' },
+    ],
   },
 ]
 
@@ -75,6 +155,8 @@ function applyTemplate(tpl) {
     handler: tpl.handler,
     desc: tpl.desc,
     response: '',
+    params: tpl.params ? tpl.params.map(p => ({ ...p })) : [],
+    autoValidate: tpl.autoValidate !== undefined ? tpl.autoValidate : true,
   }
   props.service.routes = props.service.routes || []
   props.service.routes.push(route)
@@ -86,10 +168,14 @@ function addRoute() {
     id: 'route_' + Date.now(),
     method: newRoute.value.method,
     path: newRoute.value.path,
-    handler: newRoute.value.handler || '// 默认返回 JSON\njsonResp(w, map[string]interface{}{\n\t"message": "Hello World",\n\t"success": true,\n})',
+    handler: newRoute.value.handler || '',
     desc: newRoute.value.desc,
     response: '',
+    params: [],
+    autoValidate: true,
   }
+  // 自动提取路径参数
+  syncPathParams(route)
   props.service.routes = props.service.routes || []
   props.service.routes.push(route)
   emit('toggle-route', route.id)
@@ -206,7 +292,7 @@ function addRoute() {
         <select v-model="newRoute.method" class="method-select">
           <option v-for="m in methods" :key="m" :value="m">{{ m }}</option>
         </select>
-        <input v-model="newRoute.path" class="form-input path-input" placeholder="/api/users/:id" />
+        <input v-model="newRoute.path" class="form-input path-input" placeholder="/api/users/:id" @input="syncPathParams(newRoute)" />
         <input v-model="newRoute.desc" class="form-input desc-input" placeholder="接口描述（可选）" />
         <button class="btn btn-primary btn-sm" @click="addRoute">
           <Plus :size="14" /> 添加
@@ -239,7 +325,74 @@ function addRoute() {
           </div>
         </div>
         <div v-if="expandedRoutes[route.id]" class="route-body">
-          <label class="code-label">处理函数</label>
+          <!-- 参数配置 -->
+          <div class="params-section">
+            <div class="params-header">
+              <ListTree :size="14" />
+              <span class="code-label" style="margin-bottom:0">接口参数</span>
+              <span class="params-count" v-if="route.params && route.params.length">({{ route.params.length }})</span>
+              <button class="btn btn-ghost btn-sm add-param-btn" @click="addRouteParam(route)">
+                <Plus :size="12" /> 添加参数
+              </button>
+            </div>
+            <div v-if="!route.params || route.params.length === 0" class="empty-hint">
+              无参数配置（路径参数会自动识别）
+            </div>
+            <!-- 参数表头 -->
+            <div v-if="route.params && route.params.length > 0" class="param-row param-header-row">
+              <span class="param-col-name">参数名</span>
+              <span class="param-col-type">类型</span>
+              <span class="param-col-loc">位置</span>
+              <span class="param-col-req">必填</span>
+              <span class="param-col-default">默认值</span>
+              <span class="param-col-desc">描述</span>
+              <span class="param-col-action"></span>
+            </div>
+            <!-- 参数列表 -->
+            <div v-for="(param, pidx) in route.params" :key="pidx" class="param-row">
+              <input
+                v-model="param.name"
+                class="param-input param-col-name"
+                placeholder="参数名"
+                @focus="onParamNameFocus(param)"
+                @change="onParamNameChange(route, param)"
+              />
+              <select v-model="param.type" class="param-select param-col-type">
+                <option v-for="t in paramTypes" :key="t" :value="t">{{ t }}</option>
+              </select>
+              <select v-model="param.location" class="param-select param-col-loc">
+                <option v-for="l in paramLocations" :key="l" :value="l">{{ l }}</option>
+              </select>
+              <label class="param-checkbox param-col-req">
+                <input type="checkbox" v-model="param.required" />
+              </label>
+              <input v-model="param.default" class="param-input param-col-default" placeholder="默认值" />
+              <input v-model="param.desc" class="param-input param-col-desc" placeholder="参数说明" />
+              <button class="btn btn-ghost btn-sm danger param-col-action" @click="removeRouteParam(route, pidx)">
+                <Trash2 :size="12" />
+              </button>
+            </div>
+          </div>
+
+          <!-- 自动校验开关 -->
+          <div class="auto-validate-row">
+            <ShieldCheck :size="14" />
+            <label class="auto-validate-label">
+              <input type="checkbox" v-model="route.autoValidate" />
+              <span>自动参数校验</span>
+            </label>
+            <span class="auto-validate-hint" v-if="route.autoValidate">
+              勾选必填的参数将自动生成缺失校验代码（返回 400 错误）
+            </span>
+          </div>
+
+          <!-- 处理函数 -->
+          <label class="code-label" style="margin-top: 12px">
+            处理函数
+            <span class="handler-hint" v-if="route.autoValidate && route.params && route.params.some(p => p.required)">
+              （已自动生成参数校验，下方编写业务逻辑）
+            </span>
+          </label>
           <CodeEditor
             v-model="route.handler"
             :min-height="'200px'"
@@ -516,6 +669,100 @@ function addRoute() {
   font-size: 13px;
 }
 
+/* 参数配置区 */
+.params-section {
+  background: white;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  margin-bottom: 8px;
+}
+
+.params-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.params-count {
+  font-size: 12px;
+  color: var(--text-light);
+  font-weight: 400;
+}
+
+.add-param-btn {
+  margin-left: auto;
+  font-size: 12px;
+}
+
+.param-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 4px;
+}
+
+.param-header-row {
+  font-size: 11px;
+  color: var(--text-light);
+  font-weight: 600;
+  padding: 2px 0;
+  margin-bottom: 6px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.param-header-row > span {
+  text-align: center;
+}
+
+.param-input {
+  padding: 5px 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  font-size: 12px;
+  outline: none;
+  background: white;
+  transition: border 0.2s;
+}
+
+.param-input:focus {
+  border-color: var(--primary);
+}
+
+.param-select {
+  padding: 5px 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  font-size: 12px;
+  background: white;
+  outline: none;
+  cursor: pointer;
+}
+
+.param-checkbox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.param-checkbox input {
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+
+.param-col-name { width: 90px; }
+.param-col-type { width: 70px; }
+.param-col-loc { width: 70px; }
+.param-col-req { width: 36px; text-align: center; }
+.param-col-default { width: 80px; }
+.param-col-desc { flex: 1; min-width: 100px; }
+.param-col-action { width: 28px; flex-shrink: 0; }
+
 /* 中间件行 */
 .middleware-row {
   display: flex;
@@ -526,6 +773,48 @@ function addRoute() {
 
 .middleware-editor {
   flex: 1;
+}
+
+/* 自动校验开关 */
+.auto-validate-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  border-radius: var(--radius-sm);
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: #166534;
+}
+
+.auto-validate-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.auto-validate-label input {
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+
+.auto-validate-hint {
+  font-size: 11px;
+  color: #15803d;
+  opacity: 0.8;
+}
+
+/* 处理函数提示 */
+.handler-hint {
+  font-size: 11px;
+  color: var(--text-light);
+  font-weight: 400;
+  margin-left: 4px;
 }
 
 .spin {

@@ -7,7 +7,7 @@
     "order": 1,
     "description": "理解数据从产生到消亡的完整生命周期，建立数据建模的全局认知",
     "content": "## 数据生命周期与建模概述\n\n### 什么是数据建模\n\n数据建模是将现实世界业务需求转化为可存储、可查询的数据结构的过程。\n\n```\n现实世界 → 概念模型 → 逻辑模型 → 物理模型\n(业务需求)  (ER图)    (表结构)    (存储引擎)\n```\n\n### 数据生命周期\n\n| 阶段 | 说明 | 关键问题 |\n|------|------|----------|\n| 采集 | 数据从哪来 | 来源、格式、频率 |\n| 存储 | 存在哪里 | 选型、Schema、成本 |\n| 处理 | 如何加工 | ETL、清洗、转换 |\n| 消费 | 谁来用 | 查询、API、报表 |\n| 归档 | 如何留存 | 冷热分层、压缩 |\n| 销毁 | 如何清除 | 合规、脱敏 |\n\n### 数据建模三层次\n\n#### 1. 概念模型(Conceptual Model)\n\n用 ER 图描述业务实体和关系，与技术无关。\n```\n用户 ──下单──→ 订单 ──包含──→ 商品\n```\n\n#### 2. 逻辑模型(Logical Model)\n\n将概念模型转换为表结构，但不依赖具体数据库。\n```\n用户表(id, name, email)\n订单表(id, user_id, total, status)\n商品表(id, name, price)\n订单明细表(order_id, product_id, qty)\n```\n\n#### 3. 物理模型(Physical Model)\n\n考虑具体数据库特性：索引、分区、存储引擎。\n```\nusers(id BIGINT PK, name VARCHAR(50), email VARCHAR(100))\n+ INDEX idx_email(email)\n+ ENGINE=InnoDB\n```\n\n### 为什么数据建模重要\n\n- **性能**：好的模型查询快、写入快\n- **一致性**：好的模型减少数据异常\n- **可维护**：好的模型容易理解和变更\n- **可扩展**：好的模型适应业务变化\n\n### 参考阅读\n\n- 《数据密集型应用系统设计》第1章\n- 《数据库系统概念》第1章\n- 数据建模维基百科",
-    "example": ""
+    "example": "SELECT name, department, salary FROM employees ORDER BY salary DESC LIMIT 5;"
   },
   {
     "id": "modeling-entity-relationship",
@@ -17,7 +17,7 @@
     "order": 2,
     "description": "掌握 ER 模型的基本概念：实体、属性、关系与基数",
     "content": "## 实体关系模型基础\n\n### ER 模型三要素\n\n| 要素 | 符号 | 说明 | 示例 |\n|------|------|------|------|\n| 实体(Entity) | 矩形 | 独立存在的事物 | 学生、课程 |\n| 属性(Attribute) | 椭圆 | 实体的特征 | 姓名、学分 |\n| 关系(Relationship) | 菱形 | 实体间关联 | 选课 |\n\n### 实体类型\n\n| 类型 | 说明 | 示例 |\n|------|------|------|\n| 强实体 | 独立存在，有自己的主键 | 学生(学号, 姓名) |\n| 弱实体 | 依赖强实体存在 | 订单明细(订单号, 序号) |\n\n### 关系基数\n\n#### 1:1 一对一\n\n```\n用户 ─── 用户详情\n一个用户只有一份详情\n```\n\n实现方式：外键 + UNIQUE 约束\n\n#### 1:N 一对多\n\n```\n部门 ─── 员工\n一个部门有多个员工\n```\n\n实现方式：在「多」方加外键\n\n#### M:N 多对多\n\n```\n学生 ─── 选课 ─── 课程\n一个学生选多门课，一门课有多个学生\n```\n\n实现方式：需要中间表\n```\n选课表(学生ID, 课程ID, 成绩)\n```\n\n### 属性分类\n\n| 类型 | 说明 | 示例 |\n|------|------|------|\n| 简单属性 | 不可再分 | 年龄 |\n| 复合属性 | 可再分 | 地址(省、市、街) |\n| 单值属性 | 一个值 | 姓名 |\n| 多值属性 | 多个值 | 电话号码列表 |\n| 派生属性 | 可计算得出 | 年龄(从生日推导) |\n\n### ER 建模步骤\n\n```\n1. 识别实体 → 找业务中的核心名词\n2. 识别关系 → 找实体间的动词\n3. 识别属性 → 补充实体的特征\n4. 确定主键 → 每个实体必须有主键\n5. 确定基数 → 1:1 / 1:N / M:N\n```\n\n### 参考阅读\n\n- 《数据库系统概念》第6-7章\n- 《数据库系统导论》C.J. Date\n- Lucidchart ER Diagram Tutorial",
-    "example": ""
+    "example": "SELECT e.name AS 员工, e.department AS 部门, d.location AS 办公地点 FROM employees e JOIN departments d ON e.department = d.name LIMIT 5;"
   },
   {
     "id": "modeling-relational-vs-nosql",
@@ -27,7 +27,7 @@
     "order": 3,
     "description": "理解关系型与 NoSQL 的本质区别，掌握数据存储选型决策框架",
     "content": "## 关系模型 vs NoSQL 选型\n\n### 数据模型的本质\n\n数据模型决定了我们如何思考和操作数据。选择合适的数据模型是系统设计的基石。\n\n参考《数据密集型应用系统设计》(DDIA) 第1-2章，数据模型大致分为几个层次：\n\n### 主流数据模型对比\n\n| 模型 | 代表 | 数据单元 | 适用场景 |\n|------|------|----------|----------|\n| 关系模型 | MySQL, PostgreSQL | 行(Row) | 结构化数据、复杂查询、事务 |\n| 文档模型 | MongoDB | 文档(JSON) | 自包含数据、Schema 灵活变化 |\n| 键值模型 | Redis | Key-Value | 缓存、会话、高频读写 |\n| 宽列模型 | Cassandra, HBase | 列族(Column Family) | 海量写入、时序数据 |\n| 图模型 | Neo4j | 节点+边 | 关系网络、社交、推荐 |\n\n### 关系模型的优劣势\n\n**优势**：\n- ACID 事务保证\n- 成熟的查询语言(SQL)\n- 强一致性约束\n- 丰富的生态工具\n\n**劣势**：\n- Schema 变更成本高（加字段需要 ALTER TABLE）\n- 对象关系阻抗(Object-Relational Impedance)\n- 海量分布式场景下扩展困难\n\n### 文档模型的优劣势\n\n**优势**：\n- Schema-free，灵活添加字段\n- 数据自包含，一次查询获取完整对象\n- 天然贴合面向对象编程\n\n**劣势**：\n- 多对多关系表达困难\n- 跨文档事务支持有限\n- 聚合统计不如 SQL 强大\n\n### 选型决策框架\n\n```\n1. 数据关系复杂度 → 多对多多用关系型\n2. Schema 变化频率 → 频繁变化用文档型\n3. 一致性要求 → 强一致用关系型\n4. 查询模式 → 复杂查询/聚合用关系型\n5. 规模 → 超大规模考虑 NoSQL\n```\n\n> **Martin Fowler 建议**：默认选择关系型数据库，只有在关系型确实解决不了时才考虑 NoSQL。\n\n### 混合持久化(Polyglot Persistence)\n\n现代系统常同时使用多种存储：\n- PostgreSQL 存核心业务数据\n- Redis 做缓存和会话\n- Elasticsearch 做全文搜索\n- MongoDB 存日志和非结构化数据\n\n### 参考阅读\n\n- 《数据密集型应用系统设计》第1-2章\n- Martin Fowler: Polyglot Persistence\n- MongoDB vs PostgreSQL: When to use which",
-    "example": ""
+    "example": "SELECT department, COUNT(*) AS 人数, AVG(salary) AS 平均工资 FROM employees GROUP BY department;"
   },
   {
     "id": "modeling-normalization-dim",
@@ -37,7 +37,7 @@
     "order": 4,
     "description": "掌握 OLTP 范式建模与 OLAP 维度建模的原理和适用场景",
     "content": "## 范式与维度建模\n\n### OLTP vs OLAP\n\n| 维度 | OLTP | OLAP |\n|------|------|------|\n| 用途 | 日常交易 | 分析报表 |\n| 操作 | 增删改为主 | 查询为主 |\n| 数据量 | 当前数据 | 历史海量数据 |\n| 建模方式 | 范式建模(3NF) | 维度建模(星型/雪花) |\n\n### 范式建模（OLTP）\n\n核心目标：消除数据冗余，保证一致性。\n\n- **1NF**：列不可再分（原子性）\n- **2NF**：非主键列完全依赖主键（消除部分依赖）\n- **3NF**：非主键列直接依赖主键（消除传递依赖）\n\n> 详见「05 SQL与迁移」分类下的数据库范式课程。\n\n### 维度建模（OLAP）\n\n核心目标：优化查询性能，方便分析。\n\n参考 Ralph Kimball《数据仓库工具箱》：\n\n### 事实表(Fact Table)\n\n存储业务事件，包含度量值和外键：\n```\n订单事实表: order_id, date_key, product_key, customer_key, quantity, amount\n```\n\n### 维度表(Dimension Table)\n\n存储描述性属性：\n```\n时间维度: date_key, year, month, day, quarter, is_weekend\n产品维度: product_key, name, category, brand\n```\n\n### 星型模型 vs 雪花模型\n\n| 模型 | 结构 | 特点 |\n|------|------|------|\n| 星型 | 事实表居中，维度表直接关联 | 简单、查询快、有冗余 |\n| 雪花 | 维度表进一步规范化 | 冗余少、查询复杂 |\n\n### 缓慢变化维度(SCD)\n\n维度属性会随时间变化，处理策略：\n\n| 类型 | 策略 | 适用场景 |\n|------|------|----------|\n| SCD1 | 直接覆盖旧值 | 不关心历史 |\n| SCD2 | 新增行+有效期 | 需要追溯历史 |\n| SCD3 | 增加历史列 | 只关心当前和上一个值 |\n\n### 参考阅读\n\n- 《数据仓库工具箱》Kimball\n- 《数据密集型应用系统设计》第3章\n- 阿里大数据之路：OneData 模型规范",
-    "example": ""
+    "example": "SELECT department AS 维度, COUNT(*) AS 事实数, SUM(salary) AS 总薪资 FROM employees GROUP BY department ORDER BY 总薪资 DESC;"
   },
   {
     "id": "modeling-key-design",
@@ -47,7 +47,7 @@
     "order": 5,
     "description": "掌握自增、UUID、雪花算法等主键生成策略的原理与选型",
     "content": "## 主键策略与 ID 生成\n\n### 主键的作用\n\n主键唯一标识一行数据，是数据建模的基础。\n\n### 主键生成方案\n\n| 方案 | 格式 | 优点 | 缺点 |\n|------|------|------|------|\n| 自增ID | 1, 2, 3... | 简单、紧凑、有序 | 单点瓶颈、可预测 |\n| UUID | 36字符 | 全局唯一、无中心 | 索引性能差、无序 |\n| 雪花算法 | 64bit Long | 有序、高性能、去中心化 | 依赖时钟 |\n| 美团 Leaf | Long | 高性能、可读 | 依赖DB |\n| 数据库序列 | Long | 跨表共享 | 数据库依赖 |\n\n### 自增 ID\n\n```sql\nCREATE TABLE users (\n  id BIGINT AUTO_INCREMENT PRIMARY KEY,\n  name VARCHAR(50)\n);\n```\n\n**适用**：单库单表、内部系统\n\n### UUID\n\n```\n550e8400-e29b-41d4-a716-446655440000\n```\n\n**问题**：UUID 无序，作为聚簇索引会导致频繁页分裂。\n\n### 雪花算法(Snowflake)\n\nTwitter 开源的分布式 ID 生成方案：\n\n```\n0 | 41bit 时间戳 | 10bit 机器ID | 12bit 序列号\n```\n\n- 41bit：毫秒级时间（可用69年）\n- 10bit：机器ID（1024台机器）\n- 12bit：序列号（每毫秒4096个）\n\n**优点**：有序、高性能、去中心化\n**缺点**：时钟回拨问题\n\n### 主键选型建议\n\n```\n单库 → 自增 ID\n分库分表 → 雪花算法\n对外暴露 → UUID 或 雪花（避免可预测）\n高并发 → Leaf / Snowflake\n```\n\n### 代理键 vs 自然键\n\n| 类型 | 说明 | 示例 |\n|------|------|------|\n| 代理键 | 人为生成的无意义ID | id=1001 |\n| 自然键 | 业务本身的唯一标识 | 身份证号、手机号 |\n\n> **推荐**：使用代理键作为主键，自然键加唯一索引。\n\n### 参考阅读\n\n- Twitter Snowflake 论文\n- 美团 Leaf 技术博客\n- 《高性能MySQL》第4章",
-    "example": ""
+    "example": "SELECT id, name FROM employees ORDER BY id LIMIT 5;"
   },
   {
     "id": "modeling-er-deep-dive",
@@ -57,7 +57,7 @@
     "order": 6,
     "description": "深入 ER 建模实践，掌握反范式设计策略与何时打破范式",
     "content": "## ER 建模实战与反范式\n\n### ER 模型三要素\n\n| 要素 | 符号 | 说明 |\n|------|------|------|\n| 实体(Entity) | 矩形 | 独立存在的事物（用户、订单） |\n| 属性(Attribute) | 椭圆 | 实体的特征（姓名、金额） |\n| 关系(Relationship) | 菱形 | 实体间关联（用户「下」订单） |\n\n### 关系基数\n\n| 类型 | 说明 | 示例 |\n|------|------|------|\n| 1:1 | 一对一 | 用户↔用户详情 |\n| 1:N | 一对多 | 部门→员工 |\n| M:N | 多对多 | 学生↔课程（需中间表） |\n\n### 建模流程\n\n```\n1. 识别实体 → 找出业务中的核心名词\n2. 识别关系 → 找出实体间的动词\n3. 识别属性 → 补充实体的特征\n4. 确定主键 → 每个实体必须有主键\n5. 规范化 → 消除冗余到 3NF\n6. 反范式 → 按需降级提升性能\n```\n\n### 反范式（Denormalization）\n\n范式越高，查询 JOIN 越多，性能越低。有时需要刻意引入冗余。\n\n#### 何时反范式\n\n- 高频读取、低频写入的列\n- 统计/报表场景\n- 跨多表 JOIN 性能瓶颈\n\n#### 反范式手段\n\n| 手段 | 示例 |\n|------|------|\n| 冗余列 | 订单表中直接存商品名称快照 |\n| 汇总表 | 每日预计算销售额汇总 |\n| 组合表 | 将 1:1 的两张表合并 |\n\n### 设计权衡\n\n```\n范式化 → 写入方便、一致性容易保证、读取 JOIN 多\n反范式 → 读取快、写入需要同步多处、一致性复杂\n```\n\n> **原则**：先规范化到 3NF，再根据实际查询性能有选择地反范式。\n\n### 参考阅读\n\n- 《数据库系统概念》第6-8章\n- High Performance MySQL 第4章 Schema Design\n- Etsy Engineering: When to Denormalize",
-    "example": ""
+    "example": "SELECT e.name, e.department, d.budget FROM employees e JOIN departments d ON e.department = d.name WHERE d.budget > 300000;"
   },
   {
     "id": "modeling-soft-delete",
@@ -67,7 +67,7 @@
     "order": 7,
     "description": "掌握软删除模式、数据归档策略与冷热数据分离设计",
     "content": "## 软删除与数据归档设计\n\n### 硬删除 vs 软删除\n\n| 方式 | 说明 | 优点 | 缺点 |\n|------|------|------|------|\n| 硬删除 | DELETE FROM ... | 释放空间 | 不可恢复 |\n| 软删除 | UPDATE SET deleted=1 | 可恢复、审计 | 查询需过滤、空间占用 |\n\n### 软删除实现\n\n```sql\nALTER TABLE orders ADD COLUMN deleted TINYINT DEFAULT 0;\nALTER TABLE orders ADD COLUMN deleted_at TIMESTAMP NULL;\n\n-- 查询时过滤\nSELECT * FROM orders WHERE deleted = 0;\n\n-- 删除操作\nUPDATE orders SET deleted = 1, deleted_at = NOW() WHERE id = 100;\n```\n\n### 软删除的陷阱\n\n#### 1. 唯一索引冲突\n\n```\n用户删除了 email=test@a.com 的记录\n再注册 test@a.com → 唯一索引冲突\n```\n\n**解决**：唯一索引包含 deleted 列\n```sql\nCREATE UNIQUE INDEX idx_email ON users(email, deleted);\n```\n\n#### 2. 忘记加过滤条件\n\n```\nSELECT * FROM orders;  -- 包含已删除数据！\n```\n\n**解决**：ORM 层默认加 `WHERE deleted=0`\n\n### 数据归档\n\n将历史数据从生产表迁移到归档表：\n\n```\n生产表(近6个月活跃数据) → 归档表(历史数据)\n```\n\n#### 归档策略\n\n| 策略 | 说明 |\n|------|------|\n| 按时间归档 | 超过 N 个月的数据迁移 |\n| 按状态归档 | 已完结的订单迁移 |\n| 定期批量归档 | 每天凌晨迁移 |\n\n### 冷热分离\n\n| 层级 | 存储 | 示例 |\n|------|------|------|\n| 热数据 | SSD / 内存 | 最近3个月订单 |\n| 温数据 | HDD | 3-12个月订单 |\n| 冷数据 | 对象存储 | 1年以上订单 |\n\n### 参考阅读\n\n- 《高性能MySQL》第4章\n- Shopify Engineering: Soft Deletes\n- AWS: Data Archiving Strategies",
-    "example": ""
+    "example": "SELECT name, department, salary FROM employees WHERE department IS NOT NULL ORDER BY salary DESC;"
   },
   {
     "id": "modeling-audit-log",
@@ -77,7 +77,7 @@
     "order": 8,
     "description": "掌握数据变更审计、版本历史追踪与时间旅行查询的建模方案",
     "content": "## 审计日志与版本控制建模\n\n### 为什么需要审计日志\n\n- 合规要求（金融、医疗）\n- 追踪数据变更历史\n- 故障回溯和责任界定\n\n### 审计日志建模方案\n\n#### 方案1：独立审计表\n\n```sql\nCREATE TABLE audit_log (\n  id BIGINT PRIMARY KEY,\n  table_name VARCHAR(50),\n  record_id BIGINT,\n  action VARCHAR(10),   -- INSERT/UPDATE/DELETE\n  old_data JSON,\n  new_data JSON,\n  operator VARCHAR(50),\n  created_at TIMESTAMP\n);\n```\n\n#### 方案2：附加版本列\n\n每条记录带上版本号：\n```sql\nCREATE TABLE documents (\n  id BIGINT,\n  version INT DEFAULT 1,\n  title VARCHAR(200),\n  content TEXT,\n  updated_by VARCHAR(50),\n  updated_at TIMESTAMP,\n  PRIMARY KEY (id, version)\n);\n```\n\n#### 方案3：CDC (Change Data Capture)\n\n通过数据库 binlog 自动捕获变更：\n```\nMySQL binlog → Debezium → Kafka → 审计存储\n```\n\n### 时间旅行查询\n\n「上周三下午2点的订单状态是什么？」\n\n```sql\n-- SCD2 方案：有效期范围查询\nSELECT * FROM orders\nWHERE id = 1001\n  AND valid_from <= '2024-06-05 14:00:00'\n  AND valid_to > '2024-06-05 14:00:00';\n```\n\n### 方案对比\n\n| 方案 | 复杂度 | 查询性能 | 存储成本 |\n|------|--------|----------|----------|\n| 独立审计表 | 低 | 中 | 高 |\n| 版本列 | 中 | 高 | 中 |\n| CDC | 高 | 中 | 低 |\n\n### 参考阅读\n\n- Martin Fowler: Event Sourcing\n- Debezium Documentation\n- 《数据密集型应用系统设计》第11章",
-    "example": ""
+    "example": "SELECT id, name, salary, hire_date FROM employees ORDER BY hire_date DESC LIMIT 5;"
   },
   {
     "id": "modeling-multitenancy",
@@ -87,7 +87,7 @@
     "order": 9,
     "description": "掌握 SaaS 多租户数据隔离方案：共享表、独立Schema、独立数据库",
     "content": "## 多租户数据建模\n\n### 什么是多租户\n\nSaaS 应用中，多个客户（租户）共享同一套软件，但数据需要隔离。\n\n### 三种隔离方案\n\n| 方案 | 隔离级别 | 成本 | 复杂度 | 适用场景 |\n|------|----------|------|--------|----------|\n| 共享表+租户ID | 低 | 低 | 中 | 小租户多 |\n| 独立Schema | 中 | 中 | 中 | 中型租户 |\n| 独立数据库 | 高 | 高 | 低 | 大客户/合规 |\n\n### 方案1：共享表 + 租户ID\n\n```sql\nCREATE TABLE orders (\n  id BIGINT PRIMARY KEY,\n  tenant_id BIGINT NOT NULL,\n  user_id BIGINT,\n  amount DECIMAL(10,2),\n  status VARCHAR(20)\n);\nCREATE INDEX idx_tenant ON orders(tenant_id);\n```\n\n**注意**：所有查询必须带 `tenant_id` 条件！\n\n### 方案2：独立 Schema\n\n```sql\n-- 租户A\nSCHEMA tenant_a: orders, users, products...\n-- 租户B\nSCHEMA tenant_b: orders, users, products...\n```\n\n### 方案3：独立数据库\n\n```\n租户A → 数据库实例A\n租户B → 数据库实例B\n```\n\n### 租户路由\n\n```\n请求 → 提取 tenant_id → 路由到对应 Schema/DB\n```\n\n### 选型建议\n\n```\n小型SaaS（1000+租户）→ 共享表+租户ID\n中型SaaS（100-1000租户）→ 独立Schema\n大型/企业级（<100租户）→ 独立数据库\n混合模式 → 大客户独立DB + 小客户共享表\n```\n\n### 参考阅读\n\n- Microsoft: Multi-tenant Data Architecture\n- Salesforce Engineering Blog\n- AWS SaaS Architecture",
-    "example": ""
+    "example": "SELECT department AS 租户, COUNT(*) AS 用户数, AVG(salary) AS 平均薪资 FROM employees GROUP BY department;"
   },
   {
     "id": "modeling-schema-evolution",
@@ -97,7 +97,7 @@
     "order": 10,
     "description": "掌握 Schema 演化策略，理解向前/向后兼容，Avro/Protobuf schema 版本管理",
     "content": "## Schema 演化与版本管理\n\n业务在变化，Schema 不可避免地需要演进。关键问题是：如何在不停机的情况下变更 Schema？\n\n### 兼容性概念\n\n| 类型 | 含义 | 适用场景 |\n|------|------|----------|\n| 向后兼容(Backward) | 新代码能读旧数据 | 升级读取端 |\n| 向前兼容(Forward) | 旧代码能读新数据 | 升级写入端 |\n| 完全兼容 | 两者都满足 | 双向滚动升级 |\n\n### 兼容的 Schema 变更\n\n**安全变更（向后兼容）**：\n- 添加可选字段（有默认值）\n- 删除可选字段（读取端忽略）\n- 放宽字段类型（int → long）\n\n**破坏性变更**：\n- 添加必填字段\n- 删除必填字段\n- 收窄字段类型（long → int）\n- 重命名字段\n\n### 序列化格式的 Schema 演化\n\n| 格式 | Schema 演化支持 | 特点 |\n|------|----------------|------|\n| JSON | 无 Schema | 灵活但无保障 |\n| Avro | 优秀（Reader/Writer Schema） | Hadoop 生态首选 |\n| Protobuf | 良好（字段编号） | gRPC 通信首选 |\n| Thrift | 良好 | 跨语言 RPC |\n\n### Avro Schema 演化原理\n\nAvro 使用 Reader Schema 和 Writer Schema 匹配：\n- 写入时记录 Writer Schema\n- 读取时用 Reader Schema 对比\n- 字段名匹配后，缺失字段用默认值\n\n### 数据库 Schema 演化\n\n参考「05 SQL与迁移」中的企业级 DDL 变更管理课程。\n\n### 参考阅读\n\n- 《数据密集型应用系统设计》第4章\n- Confluent: Schema Registry and Compatibility\n- Protobuf Language Guide (第3版)",
-    "example": ""
+    "example": "ALTER TABLE employees ADD COLUMN nickname TEXT; SELECT name, nickname FROM employees LIMIT 3;"
   },
   {
     "id": "modeling-cache-strategy",
@@ -107,7 +107,7 @@
     "order": 11,
     "description": "掌握缓存数据建模策略、缓存模式与一致性保障方案",
     "content": "## 缓存数据建模与一致性\n\n### 为什么需要缓存\n\n```\n请求 → 查缓存 → 命中 → 返回\n              ↓ 未命中\n         查数据库 → 写缓存 → 返回\n```\n\n缓存能显著降低数据库压力和响应延迟。\n\n### 缓存数据建模策略\n\n#### 1. 全量缓存\n\n将数据库整行存为缓存对象：\n```\nRedis Key: user:1001\nValue: {\"id\":1001,\"name\":\"张三\",\"email\":\"...\",\"dept\":\"技术部\"}\n```\n\n**优点**：一次获取完整对象\n**缺点**：更新任一字段需全量刷新\n\n#### 2. 拆分缓存\n\n按访问模式拆分：\n```\nuser:1001:profile → {name, email, avatar}\nuser:1001:settings → {theme, lang, notify}\n```\n\n**优点**：独立更新，减少不必要刷新\n\n#### 3. 热点缓存\n\n只缓存热点数据（Top N）：\n```\nhot:products → [id1, id2, ...]  （列表）\nproduct:1001 → {...}              （详情）\n```\n\n### 缓存模式\n\n| 模式 | 说明 | 适用场景 |\n|------|------|----------|\n| Cache-Aside | 先查缓存，未命中查 DB 后写缓存 | 通用 |\n| Read-Through | 缓存层自动从 DB 加载 | 对透明性有要求 |\n| Write-Through | 写入时同步写缓存和 DB | 强一致 |\n| Write-Behind | 先写缓存，异步写 DB | 高写入吞吐 |\n\n### 缓存一致性问题\n\n#### Cache-Aside 一致性方案\n\n**方案1：先更新 DB，再删除缓存**\n```\n更新DB → 删除缓存Key\n下次读取时 Cache-Aside 自动重建\n```\n\n**方案2：延迟双删**\n```\n删除缓存 → 更新DB → 延迟500ms → 再次删除缓存\n```\n\n#### 缓存雪崩、穿透、击穿\n\n| 问题 | 描述 | 解决方案 |\n|------|------|----------|\n| 雪崩 | 大量缓存同时过期 | 过期时间加随机值 |\n| 穿透 | 查询不存在的数据 | 布隆过滤器 / 缓存空值 |\n| 击穿 | 热点 Key 过期瞬间 | 互斥锁 / 永不过期 |\n\n### 参考阅读\n\n- 《数据密集型应用系统设计》第1章缓存部分\n- Redis 官方文档: Cache Pattern\n- Facebook: Scaling Memcache",
-    "example": ""
+    "example": "SELECT id, name, salary FROM employees WHERE salary > 15000 ORDER BY salary DESC;"
   },
   {
     "id": "modeling-distributed-data",
@@ -117,7 +117,7 @@
     "order": 12,
     "description": "理解分片、副本、一致性哈希等分布式数据建模核心概念",
     "content": "## 分布式数据建模\n\n当单机无法承载数据量或流量时，数据需要分布到多台机器。参考 DDIA 第5-6章。\n\n### 数据分片(Sharding/Partitioning)\n\n将数据拆分到多个节点，每个节点只存一部分数据。\n\n#### 分片策略\n\n| 策略 | 说明 | 优缺点 |\n|------|------|--------|\n| 范围分片 | 按 key 范围划分 | 范围查询高效，可能热点 |\n| 哈希分片 | hash(key) % N | 分布均匀，范围查询困难 |\n| 一致性哈希 | 环形空间 | 增减节点影响小 |\n| 目录分片 | 查表确定位置 | 灵活，但目录服务是瓶颈 |\n\n### 数据复制(Replication)\n\n#### 复制模式\n\n| 模式 | 说明 | 特点 |\n|------|------|------|\n| 单主(Single Leader) | 写入主节点，读取副本 | 强一致，主节点瓶颈 |\n| 多主(Multi Leader) | 多个节点可写 | 高可用，冲突处理复杂 |\n| 无主(Leaderless) | 任意节点可读写(Dynamo) | 高可用，最终一致 |\n\n#### 同步 vs 异步复制\n\n- **同步**：主节点等待所有副本确认 → 强一致，延迟高\n- **异步**：主节点不等待 → 高性能，可能丢数据\n- **半同步**：至少一个副本确认 → 折中\n\n### CAP 定理\n\n分布式系统最多同时满足三个中的两个：\n\n```\nC (Consistency)   一致性：所有节点看到相同数据\nA (Availability)   可用性：每个请求都能收到响应\nP (Partition)      分区容忍：网络分区时继续运作\n```\n\n网络分区不可避免，所以实际选择是：\n- **CP**：分区时牺牲可用性（Zookeeper, HBase）\n- **AP**：分区时牺牲一致性（Cassandra, DynamoDB）\n\n### 一致性模型\n\n| 模型 | 说明 |\n|------|------|\n| 强一致性 | 读总是看到最新写入 |\n| 最终一致性 | 停止写入后，最终所有读取一致 |\n| 因果一致性 | 保持因果关系的顺序 |\n| 读己写一致性 | 自己总能读到自己的最新写入 |\n\n### 参考阅读\n\n- 《数据密集型应用系统设计》第5-6章、第9章\n- Google Spanner 论文\n- Amazon Dynamo 论文",
-    "example": ""
+    "example": "SELECT department, COUNT(*) AS 分片数, AVG(salary) AS 均值 FROM employees GROUP BY department;"
   },
   {
     "id": "modeling-time-series-data",
@@ -127,6 +127,6 @@
     "order": 13,
     "description": "掌握 IoT 监控、日志等时序场景的数据建模与存储选型",
     "content": "## 时序数据建模\n\n### 什么是时序数据\n\n时序数据(Time Series Data) 是按时间顺序记录的数据点序列，每个数据点包含：\n- **时间戳**(timestamp)\n- **标签/维度**(tags/labels)\n- **度量值**(metrics/values)\n\n### 典型场景\n\n| 场景 | 数据量级 | 特点 |\n|------|----------|------|\n| IoT 传感器 | 极大 | 高频写入、低频读取 |\n| 系统监控 | 大 | 指标采集、告警 |\n| 金融行情 | 中大 | 低延迟、实时分析 |\n| 用户行为 | 大 | 事件流、漏斗分析 |\n\n### 时序数据建模策略\n\n#### 关系型数据库方案\n\n```\nCREATE TABLE metrics (\n  id BIGSERIAL PRIMARY KEY,\n  metric_name VARCHAR(100),\n  tags JSONB,          -- 标签存为 JSON\n  value DOUBLE PRECISION,\n  recorded_at TIMESTAMP NOT NULL\n);\nCREATE INDEX idx_metrics_time ON metrics(recorded_at);\nCREATE INDEX idx_metrics_name_time ON metrics(metric_name, recorded_at);\n```\n\n**优点**：事务一致、SQL 灵活\n**缺点**：大数据量下写入和聚合性能瓶颈\n\n#### 专用时序数据库\n\n| 数据库 | 特点 |\n|--------|------|\n| InfluxDB | 高性能写入、内置降采样 |\n| TimescaleDB | PostgreSQL 扩展，兼顾 SQL 和时序 |\n| Prometheus | 拉取模式、K8s 监控标配 |\n| ClickHouse | 列存 OLAP，超快聚合 |\n\n### 时序数据核心概念\n\n#### 降采样(Downsampling)\n\n将高频数据聚合为低频数据以节省存储：\n```\n原始数据（1s 粒度）→ 聚合为 1min → 1hour → 1day\n保留最近 7 天原始数据，之前只保留降采样结果\n```\n\n#### 数据保留策略(Retention)\n\n```\n原始数据保留 7 天\n1分钟聚合保留 30 天\n1小时聚合保留 1 年\n```\n\n### 参考阅读\n\n- InfluxDB Data Model 文档\n- TimescaleDB Architecture\n- Prometheus Storage 文档",
-    "example": ""
+    "example": "SELECT hire_date, COUNT(*) AS 入职人数 FROM employees GROUP BY hire_date ORDER BY hire_date;"
   }
 ]

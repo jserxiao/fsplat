@@ -354,7 +354,7 @@ const serviceUrl = computed(() => {
   border-color: var(--primary);
 }
 
-/* 当前文件栏 */
+/* 当前文件栏 - 滚动时吸附顶部 */
 .current-file-bar {
   display: flex;
   align-items: center;
@@ -363,6 +363,10 @@ const serviceUrl = computed(() => {
   background: #f8fafc;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  margin-bottom: -4px;
 }
 
 .current-file-info {

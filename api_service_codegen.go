@@ -131,6 +131,16 @@ func generateServiceCode(svc *ApiService) string {
 			body.WriteString(fmt.Sprintf("// %s\n", route.Desc))
 		}
 		body.WriteString(fmt.Sprintf("func %s(w http.ResponseWriter, r *http.Request) {\n", handlerName))
+
+		// 1) 自动生成参数校验代码（仅在开启自动校验时）
+		if route.AutoValidate {
+			validationCode := generateValidationCode(route.Params)
+			if validationCode != "" {
+				body.WriteString(validationCode)
+			}
+		}
+
+		// 2) 用户自定义 handler 代码
 		if route.Handler != "" {
 			handlerCode := strings.TrimSpace(route.Handler)
 			lines := strings.Split(handlerCode, "\n")
@@ -193,10 +203,17 @@ func generateServiceCode(svc *ApiService) string {
 	// 路由列表
 	body.WriteString("\t// 路由列表端点\n")
 	body.WriteString("\tmux.HandleFunc(\"/routes\", func(w http.ResponseWriter, r *http.Request) {\n")
-	body.WriteString("\t\troutes := []map[string]string{\n")
+	body.WriteString("\t\troutes := []map[string]interface{}{\n")
 	for _, route := range svc.Routes {
-		body.WriteString(fmt.Sprintf("\t\t\t{\"method\": \"%s\", \"path\": \"%s\", \"desc\": \"%s\"},\n",
-			route.Method, route.Path, escapeStr(route.Desc)))
+		body.WriteString(fmt.Sprintf("\t\t\t{\"method\": \"%s\", \"path\": \"%s\", \"desc\": \"%s\", \"params\": [", route.Method, route.Path, escapeStr(route.Desc)))
+		for i, p := range route.Params {
+			if i > 0 {
+				body.WriteString(", ")
+			}
+			body.WriteString(fmt.Sprintf("{\"name\": \"%s\", \"type\": \"%s\", \"location\": \"%s\", \"required\": %v, \"desc\": \"%s\"}",
+				escapeStr(p.Name), p.Type, p.Location, p.Required, escapeStr(p.Desc)))
+		}
+		body.WriteString("]},\n")
 	}
 	body.WriteString("\t\t}\n")
 	body.WriteString("\t\tjsonResp(w, routes)\n")
@@ -383,11 +400,36 @@ func parseHandlersFromCode(source string) map[string]string {
 				handlerCode.WriteString(trimmed)
 				handlerCode.WriteString("\n")
 			}
-			result[funcName] = strings.TrimRight(handlerCode.String(), "\n")
+			code := strings.TrimRight(handlerCode.String(), "\n")
+			// 去除自动生成的参数校验代码块
+			code = stripAutoValidationCode(code)
+			result[funcName] = code
 		}
 		i++
 	}
 	return result
+}
+
+// stripAutoValidationCode 从 handler 代码中去除自动生成的参数校验块
+// 自动校验块以 "// ===== 自动参数校验 =====" 开始，以 "// ===== 业务逻辑 =====" 结束
+func stripAutoValidationCode(code string) string {
+	startMarker := "// ===== 自动参数校验 ====="
+	endMarker := "// ===== 业务逻辑 ====="
+
+	startIdx := strings.Index(code, startMarker)
+	if startIdx == -1 {
+		return code
+	}
+
+	endIdx := strings.Index(code, endMarker)
+	if endIdx == -1 {
+		// 没有结束标记，去除从 startMarker 到末尾
+		return strings.TrimSpace(code[:startIdx])
+	}
+
+	// 保留 endMarker 之后的内容（即业务逻辑）
+	after := code[endIdx+len(endMarker):]
+	return strings.TrimSpace(after)
 }
 
 // parseImportsFromCode 从 main.go 源码中解析 import 语句
@@ -465,4 +507,92 @@ func syncRoutesFromCode(svc *ApiService, source string) {
 			svc.Routes[i].Handler = code
 		}
 	}
+}
+
+// generateValidationCode 根据参数列表生成参数校验代码
+// 对 required=true 的参数，自动生成缺失校验，返回 400 错误
+func generateValidationCode(params []RouteParam) string {
+	if len(params) == 0 {
+		return ""
+	}
+
+	var sb strings.Builder
+	sb.WriteString("\t// ===== 自动参数校验 =====\n")
+
+	// 先按 location 分组处理
+	// query 参数: r.URL.Query().Get("name")
+	// path 参数: 从 URL 路径段提取
+	// header 参数: r.Header.Get("name")
+	// body 参数: 需要先 parseJSON，统一在前面解析一次
+
+	hasBodyParam := false
+	for _, p := range params {
+		if p.Required && p.Location == "body" {
+			hasBodyParam = true
+			break
+		}
+	}
+
+	// 如果有 body 必填参数，先生成 JSON 解析
+	if hasBodyParam {
+		sb.WriteString("\tbody, err := parseJSON(r)\n")
+		sb.WriteString("\tif err != nil {\n")
+		sb.WriteString("\t\tjsonResp(w, map[string]interface{}{\"error\": \"请求体 JSON 解析失败\"}, http.StatusBadRequest)\n")
+		sb.WriteString("\t\treturn\n")
+		sb.WriteString("\t}\n")
+	}
+
+	for _, p := range params {
+		if !p.Required {
+			continue
+		}
+		pName := strings.TrimSpace(p.Name)
+		if pName == "" {
+			continue
+		}
+
+		switch p.Location {
+		case "query":
+			sb.WriteString(fmt.Sprintf("\t_%s := r.URL.Query().Get(%q)\n", pName, pName))
+			sb.WriteString(fmt.Sprintf("\tif _%s == \"\" {\n", pName))
+			sb.WriteString(fmt.Sprintf("\t\tjsonResp(w, map[string]interface{}{\"error\": \"缺少必填参数: %s\"}, http.StatusBadRequest)\n", escapeStr(pName)))
+			sb.WriteString("\t\treturn\n")
+			sb.WriteString("\t}\n")
+
+		case "path":
+			// 路径参数从 URL 段提取
+			sb.WriteString(fmt.Sprintf("\t_pathParts := strings.Split(strings.Trim(r.URL.Path, \"/\"), \"/\")\n"))
+			sb.WriteString(fmt.Sprintf("\t_%s := \"\"\n", pName))
+			sb.WriteString(fmt.Sprintf("\tfor _i, _part := range _pathParts {\n"))
+			sb.WriteString(fmt.Sprintf("\t\tif _part == %q && _i+1 < len(_pathParts) {\n", pName))
+			sb.WriteString(fmt.Sprintf("\t\t\t_%s = _pathParts[_i+1]\n", pName))
+			sb.WriteString("\t\t\tbreak\n")
+			sb.WriteString("\t\t}\n")
+			sb.WriteString("\t}\n")
+			sb.WriteString(fmt.Sprintf("\tif _%s == \"\" {\n", pName))
+			sb.WriteString(fmt.Sprintf("\t\tjsonResp(w, map[string]interface{}{\"error\": \"缺少路径参数: %s\"}, http.StatusBadRequest)\n", escapeStr(pName)))
+			sb.WriteString("\t\treturn\n")
+			sb.WriteString("\t}\n")
+
+		case "header":
+			sb.WriteString(fmt.Sprintf("\t_%s := r.Header.Get(%q)\n", pName, pName))
+			sb.WriteString(fmt.Sprintf("\tif _%s == \"\" {\n", pName))
+			sb.WriteString(fmt.Sprintf("\t\tjsonResp(w, map[string]interface{}{\"error\": \"缺少必填 Header: %s\"}, http.StatusBadRequest)\n", escapeStr(pName)))
+			sb.WriteString("\t\treturn\n")
+			sb.WriteString("\t}\n")
+
+		case "body":
+			sb.WriteString(fmt.Sprintf("\t_%s := \"\"\n", pName))
+			sb.WriteString(fmt.Sprintf("\tif _v, _ok := body[%q]; _ok {\n", pName))
+			sb.WriteString(fmt.Sprintf("\t\t_%s = fmt.Sprintf(\"%%v\", _v)\n", pName))
+			sb.WriteString("\t}\n")
+			sb.WriteString(fmt.Sprintf("\tif _%s == \"\" {\n", pName))
+			sb.WriteString(fmt.Sprintf("\t\tjsonResp(w, map[string]interface{}{\"error\": \"缺少必填字段: %s\"}, http.StatusBadRequest)\n", escapeStr(pName)))
+			sb.WriteString("\t\treturn\n")
+			sb.WriteString("\t}\n")
+		}
+	}
+
+	sb.WriteString("\t// ===== 业务逻辑 =====\n")
+	return sb.String()
 }

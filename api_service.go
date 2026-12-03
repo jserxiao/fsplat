@@ -39,14 +39,26 @@ type EnvVar struct {
 	Value string `json:"value"`
 }
 
+// RouteParam 定义路由参数
+type RouteParam struct {
+	Name     string `json:"name"`     // 参数名，如 id、name
+	Type     string `json:"type"`     // string / int / bool / float / json
+	Location string `json:"location"` // query / path / body / header
+	Required bool   `json:"required"` // 是否必填
+	Default  string `json:"default"`  // 默认值
+	Desc     string `json:"desc"`     // 参数描述
+}
+
 // ApiRoute 定义一条 API 路由
 type ApiRoute struct {
-	ID       string `json:"id"`
-	Method   string `json:"method"`   // GET, POST, PUT, DELETE, PATCH
-	Path     string `json:"path"`     // /api/users/:id
-	Handler  string `json:"handler"`  // Go 代码片段，处理函数体
-	Response string `json:"response"` // 默认响应示例（用于文档）
-	Desc     string `json:"desc"`     // 接口描述
+	ID           string       `json:"id"`
+	Method       string       `json:"method"`       // GET, POST, PUT, DELETE, PATCH
+	Path         string       `json:"path"`         // /api/users/:id
+	Handler      string       `json:"handler"`      // Go 代码片段，处理函数体
+	Response     string       `json:"response"`     // 默认响应示例（用于文档）
+	Desc         string       `json:"desc"`         // 接口描述
+	Params       []RouteParam `json:"params"`       // 接口参数列表
+	AutoValidate bool         `json:"autoValidate"` // 是否自动生成参数校验代码
 }
 
 // ServiceLog 服务运行日志

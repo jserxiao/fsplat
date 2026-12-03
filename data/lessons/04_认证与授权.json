@@ -7,7 +7,7 @@
     "order": 1,
     "description": "理解认证(Authentication)与授权(Authorization)的区别与联系",
     "content": "## 认证与授权基本概念\n\n### 认证 vs 授权\n\n| 概念 | 英文 | 问题 | 示例 |\n|------|------|------|------|\n| 认证 | Authentication | 你是谁？ | 登录验证用户名密码 |\n| 授权 | Authorization | 你能做什么？ | 检查是否有管理员权限 |\n\n> 简记：AuthN = 身份验证，AuthZ = 权限控制\n\n### 认证(Authentication)流程\n\n```\n1. 用户提供凭证（用户名/密码、Token、指纹）\n2. 系统验证凭证\n3. 创建会话或颁发 Token\n4. 后续请求携带凭证\n```\n### 授权(Authorization)流程\n\n```\n用户已认证 → 检查权限 → 允许/拒绝\n```\n\n### 常见认证方式\n\n| 方式 | 说明 |\n|------|------|\n| 密码 | 用户名+密码 |\n| Token | JWT / OAuth Token |\n| 生物识别 | 指纹、面部识别 |\n| 证书 | 客户端证书(mTLS) |\n| 多因素(MFA) | 密码+短信/OTP |\n\n### 常见授权模型\n\n| 模型 | 说明 |\n|------|------|\n| ACL | 直接指定用户权限 |\n| RBAC | 用户→角色→权限 |\n| ABAC | 基于属性动态决策 |\n\n### 三要素\n\n| 要素 | 说明 |\n|------|------|\n| 主体(Subject) | 发起请求的用户/服务 |\n| 客体(Object) | 被访问的资源 |\n| 操作(Action) | 读/写/删除 |\n\n### 参考阅读\n\n- OWASP: Authentication vs Authorization\n- 《Web安全深度剖析》\n- NIST SP 800-63B: Digital Identity Guidelines",
-    "example": ""
+    "example": "SELECT id, name, email FROM employees WHERE email IS NOT NULL LIMIT 5;"
   },
   {
     "id": "auth-password-storage",
@@ -17,7 +17,7 @@
     "order": 2,
     "description": "掌握密码安全存储原理：哈希、加盐、慢哈希算法选择",
     "content": "## 密码存储与哈希\n\n### 千万不要明文存密码\n\n```\n坏的做法：password 表存 'mypassword123'\n更坏的做法：Base64 编码存\n```\n\n### 密码存储演进\n\n| 方案 | 说明 | 问题 |\n|------|------|------|\n| 明文 | 直接存 | 泄露即暴露 |\n| MD5 | hash(password) | 彩虹表破解 |\n| MD5+盐 | hash(password+salt) | MD5 太快 |\n| bcrypt | 慢哈希 | 推荐 |\n| argon2 | 内存困难哈希 | 最推荐 |\n\n### 为什么需要盐(Salt)\n\n```\n用户A 密码 '123456' → MD5 → e10adc...\n用户B 密码 '123456' → MD5 → e10adc...  ← 相同！\n\n加盐后：\n用户A: hash('123456' + 'random_salt_A') → x8f2k...\n用户B: hash('123456' + 'random_salt_B') → a3j9m...\n```\n\n### bcrypt（推荐）\n\n```python\nimport bcrypt\nhashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt(rounds=12))\n# $2b$12$N9qo8uLOickgx2ZMRZoMy...\n```\n\n- `rounds=12`：哈希迭代次数，越大越慢越安全\n- 盐自动生成并嵌入结果\n- 验证时自动提取盐\n\n### argon2（最新推荐）\n\nArgon2 是密码哈希竞赛冠军：\n- 抗 GPU/ASIC 攻击\n- 内存困难型\n- 参数可调（内存、时间、并行度）\n\n### 密码策略\n\n| 规则 | 说明 |\n|------|------|\n| 最小长度 | 至少8位 |\n| 复杂度 | 大小写+数字+特殊字符 |\n| 历史检查 | 不能与最近N次相同 |\n| 常见密码 | 检查 top 10000 弱密码 |\n\n### 参考阅读\n\n- OWASP: Password Storage Cheat Sheet\n- bcrypt 论文\n- Argon2 RFC 9106",
-    "example": ""
+    "example": "SELECT id, name, email FROM employees LIMIT 5;"
   },
   {
     "id": "auth-cookie-session",
@@ -27,7 +27,7 @@
     "order": 3,
     "description": "理解 Cookie 机制、Session 存储与有状态会话管理",
     "content": "## Cookie 与 Session 原理\n\n### Cookie\n\nCookie 是浏览器存储的小段数据，每次请求自动发送给同域服务器。\n\n```\nSet-Cookie: session_id=abc123; Path=/; HttpOnly; Secure; SameSite=Strict\n```\n\n### Cookie 属性\n\n| 属性 | 说明 |\n|------|------|\n| Name=Value | Cookie名和值 |\n| Domain | 作用域域名 |\n| Path | 作用域路径 |\n| Max-Age/Expires | 过期时间 |\n| HttpOnly | JS 不可读（防 XSS） |\n| Secure | 仅 HTTPS 传输 |\n| SameSite | 跨站限制（防 CSRF） |\n\n### Session\n\nSession 是服务端存储的会话状态。\n\n```\n1. 用户登录 → 服务端创建 Session，存用户信息\n2. 服务端返回 session_id（通过 Cookie）\n3. 浏览器后续请求自动携带 session_id Cookie\n4. 服务端根据 session_id 找到 Session 数据\n```\n\n### Session 存储方案\n\n| 方案 | 说明 |\n|------|------|\n| 内存 | 最快，重启丢失，不支持多实例 |\n| 文件 | 简单，多实例不共享 |\n| Redis | 共享、高性能（推荐） |\n| 数据库 | 持久但性能差 |\n\n### CSRF 防护\n\n```\n用户登录了 bank.com → 浏览器有 session Cookie\n恶意网站发起 POST bank.com/transfer → Cookie 自动携带\n→ 跨站请求伪造(CSRF)\n```\n\n**防护**：\n- SameSite Cookie\n- CSRF Token\n- 验证 Referer\n\n### 参考阅读\n\n- MDN: HTTP Cookies\n- OWASP: Session Management Cheat Sheet\n- 《白帽子讲Web安全》",
-    "example": ""
+    "example": "SELECT id, name, department FROM employees WHERE department = '技术部' LIMIT 3;"
   },
   {
     "id": "auth-jwt-internals",
@@ -37,66 +37,66 @@
     "order": 4,
     "description": "理解 JWT 结构、签名验证与安全注意事项",
     "content": "## JWT 原理与安全\n\n### JWT 结构\n\n```\nHeader.Payload.Signature\n\neyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.abc123...\n```\n\n### Header\n\n```json\n{\n  \"alg\": \"HS256\",\n  \"typ\": \"JWT\"\n}\n```\n\n### Payload\n\n```json\n{\n  \"sub\": \"123\",\n  \"name\": \"张三\",\n  \"role\": \"admin\",\n  \"exp\": 1719900000\n}\n```\n\n> Payload 只是 Base64 编码，不是加密！不要放敏感信息。\n\n### Signature\n\n```\nHMAC-SHA256(\n  base64(header) + \".\" + base64(payload),\n  secret_key\n)\n```\n\n### JWT vs Session\n\n| 维度 | Session | JWT |\n|------|---------|-----|\n| 状态 | 服务端有状态 | 无状态 |\n| 存储 | Redis/内存 | 客户端携带 |\n| 撤销 | 删除即生效 | 需黑名单（难） |\n| 扩展 | 需共享存储 | 天然分布式 |\n| 大小 | 小(session_id) | 大(完整Token) |\n\n### JWT 签名算法\n\n| 算法 | 说明 |\n|------|------|\n| HS256 | HMAC + SHA-256（对称） |\n| RS256 | RSA 签名（非对称） |\n| ES256 | ECDSA 签名（非对称） |\n\n### JWT 安全注意事项\n\n- 不要在 Payload 放敏感数据\n- 设置合理的过期时间(exp)\n- 使用 `alg=none` 攻击防护\n- 刷新 Token 机制处理过期\n- JWT 一旦签发无法撤销（除非维护黑名单）\n\n### 参考阅读\n\n- JWT.io (在线调试)\n- RFC 7519: JSON Web Token\n- JWT Best Practices (Auth0)",
-    "example": ""
+    "example": "SELECT id, name, email FROM employees WHERE email LIKE '%@company.com' LIMIT 5;"
   },
-    {
-        "id":  "auth-session-jwt",
-        "title":  "Session vs JWT 认证",
-        "category":  "04 认证与授权",
-        "difficulty":  "进阶",
-        "order":  5,
-        "description":  "对比 Session-Cookie 与 JWT 两种认证方案的原理和选型",
-        "content":  "## Session vs JWT 认证\n\n### 认证(Authentication) vs 授权(Authorization)\n\n| 概念 | 问题 | 简称 |\n|------|------|------|\n| 认证(AuthN) | 你是谁？ | Login |\n| 授权(AuthZ) | 你能做什么？ | Permission |\n\n### Session-Cookie 认证\n\n```\n1. 用户登录 → 服务端创建 Session，返回 Session ID (Cookie)\n2. 后续请求自动携带 Cookie\n3. 服务端根据 Session ID 查找用户信息\n```\n\n**优点**：\n- 服务端可随时撤销 Session\n- Session ID 是随机串，不含用户信息\n- 适合传统 Web 应用\n\n**缺点**：\n- 分布式环境需要共享 Session（Redis/Sticky Session）\n- 跨域 Cookie 处理复杂\n- 移动端不友好\n\n### JWT（JSON Web Token）\n\n```\nHeader.Payload.Signature\n```\n\n```\n1. 用户登录 → 服务端签发 JWT\n2. 客户端存储 JWT（localStorage / Cookie）\n3. 请求时在 Authorization Header 携带 JWT\n4. 服务端验证签名，提取 Payload\n```\n\n**优点**：\n- 无状态，服务端不需要存储\n- 天然支持分布式\n- 跨域友好\n\n**缺点**：\n- 无法主动撤销（除非维护黑名单）\n- Payload 不加密（只签名）\n- Token 大小比 Session ID 大\n\n### 选型建议\n\n| 场景 | 推荐方案 |\n|------|----------|\n| 传统 Web（同域） | Session-Cookie |\n| SPA + API | JWT |\n| 移动端 | JWT |\n| 微服务 | JWT + API Gateway |\n\n### JWT 安全注意\n\n- 使用 HS256 或 RS256 签名\n- 设置合理过期时间（access token 15min）\n- 配合 Refresh Token 使用\n- 不要在 Payload 放敏感信息\n\n### 参考阅读\n\n- RFC 7519: JSON Web Token\n- Auth0: JWT Best Practices\n- OWASP: Authentication Cheat Sheet",
-        "example":  ""
-    },
-    {
-        "id":  "auth-oauth2-oidc",
-        "title":  "OAuth 2.0 与 OIDC",
-        "category":  "04 认证与授权",
-        "difficulty":  "高级",
-        "order":  6,
-        "description":  "掌握 OAuth 2.0 四种授权流程和 OpenID Connect 协议",
-        "content":  "## OAuth 2.0 与 OIDC\n\n### OAuth 2.0 是什么\n\nOAuth 2.0 是一个**授权框架**，让用户在不暴露密码的情况下，授权第三方应用访问其资源。\n\n### 四种角色\n\n| 角色 | 说明 | 示例 |\n|------|------|------|\n| Resource Owner | 资源所有者 | 用户 |\n| Client | 客户端应用 | 第三方 App |\n| Authorization Server | 授权服务器 | Auth0 |\n| Resource Server | 资源服务器 | Google API |\n\n### 四种授权流程(Grant Types)\n\n#### 1. Authorization Code（最常用）\n\n```\n用户 → 授权服务器 → 返回 Code → 客户端用 Code 换 Token\n```\n\n适用于：有后端的 Web 应用\n\n#### 2. Client Credentials\n\n```\n服务端 → 授权服务器 → 直接返回 Token\n```\n\n适用于：服务间通信（M2M）\n\n#### 3. Password Grant（已不推荐）\n\n用户密码直接给客户端，OAuth 2.1 中已移除。\n\n#### 4. PKCE（移动端/SPA 推荐）\n\nAuthorization Code + Code Verifier，防止 Code 被截获。\n\n### OpenID Connect (OIDC)\n\nOIDC 是 OAuth 2.0 的扩展，增加了**认证**能力：\n- OAuth 2.0 解决「授权」\n- OIDC 解决「认证」\n- 返回 ID Token（JWT 格式，含用户信息）\n\n### 参考阅读\n\n- RFC 6749: OAuth 2.0\n- OAuth 2.1 Draft\n- Auth0: OAuth 2.0 Framework",
-        "example":  ""
-    },
-    {
-        "id":  "auth-rbac-abac",
-        "title":  "RBAC 与 ABAC 授权模型",
-        "category":  "04 认证与授权",
-        "difficulty":  "高级",
-        "order":  7,
-        "description":  "掌握基于角色和基于属性的访问控制模型",
-        "content":  "## RBAC 与 ABAC 授权模型\n\n### ACL（访问控制列表）\n\n最简单的模型：直接列出每个用户对每个资源的权限。\n\n```\n文档1 → [用户A: 读, 用户B: 读写]\n```\n\n缺点：用户多时维护困难。\n\n### RBAC（基于角色的访问控制）\n\n用户 → 角色 → 权限\n\n```\n用户A → admin 角色 → [读, 写, 删除]\n用户B → editor 角色 → [读, 写]\n用户C → viewer 角色 → [读]\n```\n\n#### RBAC 层级\n\n| 层级 | 说明 |\n|------|------|\n| RBAC0 | 基础：用户-角色-权限 |\n| RBAC1 | + 角色继承 |\n| RBAC2 | + 角色约束（互斥/数量限制） |\n| RBAC3 | RBAC1 + RBAC2 |\n\n### ABAC（基于属性的访问控制）\n\n根据用户属性、资源属性、环境属性动态判断：\n\n```\nIF 用户.department == \u0027财务部\u0027\n   AND 资源.type == \u0027财务报表\u0027\n   AND 环境.time在工作时间\nTHEN 允许读取\n```\n\n### 对比\n\n| 维度 | RBAC | ABAC |\n|------|------|------|\n| 粒度 | 角色级 | 属性级 |\n| 灵活性 | 中 | 高 |\n| 管理复杂度 | 低 | 高 |\n| 适用场景 | 组织结构清晰 | 细粒度、动态策略 |\n\n### 参考阅读\n\n- NIST RBAC 标准\n- OPA (Open Policy Agent) 文档\n- Casbin 权限框架",
-        "example":  ""
-    },
-    {
-        "id":  "auth-sso-saml",
-        "title":  "SSO 单点登录与 SAML",
-        "category":  "04 认证与授权",
-        "difficulty":  "高级",
-        "order":  8,
-        "description":  "掌握单点登录原理、SAML 协议与 CAS 方案",
-        "content":  "## SSO 单点登录与 SAML\n\n### 什么是 SSO\n\n单点登录(Single Sign-On)让用户一次认证即可访问多个应用，无需重复登录。\n\n```\n用户登录 → IdP(身份提供者)\n    ↓ 颁发票据/Token\n应用A ← 验证票据 → IdP ✓\n应用B ← 验证票据 → IdP ✓\n应用C ← 验证票据 → IdP ✓\n```\n\n### SSO 核心角色\n\n| 角色 | 说明 |\n|------|------|\n| IdP (Identity Provider) | 身份提供者，负责认证 |\n| SP (Service Provider) | 服务提供者，业务应用 |\n| User | 用户 |\n\n### 主流 SSO 协议\n\n| 协议 | 特点 | 典型场景 |\n|------|------|----------|\n| SAML 2.0 | 基于 XML，企业级 | 企业应用集成 |\n| CAS | YAML 票据，校园/企业 | 统一认证中心 |\n| OIDC | 基于 OAuth 2.0 + JWT | 现代 SaaS 应用 |\n\n### SAML 流程\n\n```\n1. 用户访问 SP → SP 重定向到 IdP\n2. 用户在 IdP 登录\n3. IdP 生成 SAML Assertion（XML格式）\n4. 重定向回 SP，携带 Assertion\n5. SP 验证 Assertion，建立会话\n```\n\n### OIDC 实现 SSO\n\n```\n1. 用户访问应用A → 重定向到 Auth0\n2. 用户登录 → 获得 ID Token\n3. 用户访问应用B → 携带 Token → 验证通过\n```\n\n\u003e OIDC 因其轻量 JSON 格式，正逐步取代 SAML。\n\n### 参考阅读\n\n- RFC 7522: SAML 2.0 Profile for OAuth 2.0\n- Auth0: SSO Overview\n- Okta: SAML vs OIDC",
-        "example":  ""
-    },
-    {
-        "id":  "auth-token-refresh",
-        "title":  "Token 刷新与会话管理",
-        "category":  "04 认证与授权",
-        "difficulty":  "进阶",
-        "order":  9,
-        "description":  "掌握 Access Token + Refresh Token 双令牌机制与会话生命周期管理",
-        "content":  "## Token 刷新与会话管理\n\n### 双令牌机制\n\n| Token | 有效期 | 用途 | 存储 |\n|------|--------|------|------|\n| Access Token | 短（15分钟） | 访问 API | 内存 / localStorage |\n| Refresh Token | 长（7天~30天） | 刷新 Access Token | HttpOnly Cookie |\n\n### 工作流程\n\n```\n1. 登录 → 返回 Access Token + Refresh Token\n2. 请求 API → 携带 Access Token\n3. Access Token 过期 → 用 Refresh Token 换新 Access Token\n4. Refresh Token 过期 → 用户重新登录\n```\n\n### 刷新流程\n\n```\nPOST /auth/refresh\nCookie: refresh_token=xxx\n\n200 OK\n{\n  \"access_token\": \"new_jwt...\"\n}\n```\n\n### 安全设计\n\n#### Refresh Token 轮换\n\n每次刷新时发放新的 Refresh Token，旧的失效：\n```\n旧 RT → 使用 → 新 AT + 新 RT\n旧 RT 立即失效\n```\n\n#### Refresh Token 复用检测\n\n如果检测到已失效的 RT 被使用 → 可能被盗 → 撤销整个会话链。\n\n### 会话管理\n\n#### 会话状态\n\n| 状态 | 说明 |\n|------|------|\n| Active | 活跃会话 |\n| Idle | 闲置（超时未操作） |\n| Expired | 已过期 |\n| Revoked | 主动撤销 |\n\n#### 多设备管理\n\n用户可以在多个设备登录，每个设备独立会话：\n- 查看「已登录设备列表」\n- 远程撤销某个设备的会话\n- 修改密码后撤销所有会话\n\n### 参考阅读\n\n- RFC 6749: OAuth 2.0 Refresh Token\n- Auth0: Token Best Practices\n- OWASP: Session Management",
-        "example":  ""
-    },
-    {
-        "id":  "auth-zero-trust",
-        "title":  "零信任架构",
-        "category":  "04 认证与授权",
-        "difficulty":  "高级",
-        "order":  10,
-        "description":  "理解零信任安全模型、Never Trust Always Verify 原则与落地实践",
-        "content":  "## 零信任架构\n\n### 传统边界安全 vs 零信任\n\n| 模型 | 原理 | 问题 |\n|------|------|------|\n| 城堡护城河 | 内网可信，外网不可信 | 内网被攻破后横向移动 |\n| 零信任 | 不信任任何人，持续验证 | 消除隐式信任 |\n\n### 零信任核心原则\n\n1. **永不信任，始终验证**：每次请求都验证身份和权限\n2. **最小权限**：只授予完成任务所需的最小权限\n3. **假定已被攻破**：系统设计假设攻击者已在内部\n4. **持续评估**：不是一次性认证，而是持续评估风险\n\n### 零信任架构组件\n\n```\n用户 → 设备 → 网络 → 应用 → 数据\n ↑      ↑      ↑      ↑      ↑\n认证   合规   加密   授权   分类\n```\n| 组件 | 说明 |\n|------|------|\n| 身份代理(PAM) | 统一身份入口 |\n| 设备安全态势 | 检查设备是否合规（补丁、安全软件） |\n| 微分段 | 网络层面细粒度隔离 |\n| 策略引擎 | 基于上下文动态决策 |\n| 持续监控 | 实时评估风险信号 |\n\n### 零信任落地\n\n#### BeyondCorp (Google)\n\nGoogle 的零信任实践：\n- 取消 VPN，所有访问通过身份代理\n- 设备证书 + 用户身份双重认证\n- 基于设备、用户、上下文的动态授权\n\n#### SPA (Service Mesh)\n\n微服务间的零信任：\n- 服务间 mTLS 双向认证\n- 每个请求携带 Token\n- Sidecar 代理统一鉴权\n\n### 参考阅读\n\n- NIST SP 800-207 Zero Trust Architecture\n- Google BeyondCorp Papers\n- 《零信任网络》Evan Gilman",
-        "example":  ""
-    }
+  {
+    "id": "auth-session-jwt",
+    "title": "Session vs JWT 认证",
+    "category": "04 认证与授权",
+    "difficulty": "进阶",
+    "order": 5,
+    "description": "对比 Session-Cookie 与 JWT 两种认证方案的原理和选型",
+    "content": "## Session vs JWT 认证\n\n### 认证(Authentication) vs 授权(Authorization)\n\n| 概念 | 问题 | 简称 |\n|------|------|------|\n| 认证(AuthN) | 你是谁？ | Login |\n| 授权(AuthZ) | 你能做什么？ | Permission |\n\n### Session-Cookie 认证\n\n```\n1. 用户登录 → 服务端创建 Session，返回 Session ID (Cookie)\n2. 后续请求自动携带 Cookie\n3. 服务端根据 Session ID 查找用户信息\n```\n\n**优点**：\n- 服务端可随时撤销 Session\n- Session ID 是随机串，不含用户信息\n- 适合传统 Web 应用\n\n**缺点**：\n- 分布式环境需要共享 Session（Redis/Sticky Session）\n- 跨域 Cookie 处理复杂\n- 移动端不友好\n\n### JWT（JSON Web Token）\n\n```\nHeader.Payload.Signature\n```\n\n```\n1. 用户登录 → 服务端签发 JWT\n2. 客户端存储 JWT（localStorage / Cookie）\n3. 请求时在 Authorization Header 携带 JWT\n4. 服务端验证签名，提取 Payload\n```\n\n**优点**：\n- 无状态，服务端不需要存储\n- 天然支持分布式\n- 跨域友好\n\n**缺点**：\n- 无法主动撤销（除非维护黑名单）\n- Payload 不加密（只签名）\n- Token 大小比 Session ID 大\n\n### 选型建议\n\n| 场景 | 推荐方案 |\n|------|----------|\n| 传统 Web（同域） | Session-Cookie |\n| SPA + API | JWT |\n| 移动端 | JWT |\n| 微服务 | JWT + API Gateway |\n\n### JWT 安全注意\n\n- 使用 HS256 或 RS256 签名\n- 设置合理过期时间（access token 15min）\n- 配合 Refresh Token 使用\n- 不要在 Payload 放敏感信息\n\n### 参考阅读\n\n- RFC 7519: JSON Web Token\n- Auth0: JWT Best Practices\n- OWASP: Authentication Cheat Sheet",
+    "example": "SELECT name, department, hire_date FROM employees ORDER BY hire_date DESC LIMIT 5;"
+  },
+  {
+    "id": "auth-oauth2-oidc",
+    "title": "OAuth 2.0 与 OIDC",
+    "category": "04 认证与授权",
+    "difficulty": "高级",
+    "order": 6,
+    "description": "掌握 OAuth 2.0 四种授权流程和 OpenID Connect 协议",
+    "content": "## OAuth 2.0 与 OIDC\n\n### OAuth 2.0 是什么\n\nOAuth 2.0 是一个**授权框架**，让用户在不暴露密码的情况下，授权第三方应用访问其资源。\n\n### 四种角色\n\n| 角色 | 说明 | 示例 |\n|------|------|------|\n| Resource Owner | 资源所有者 | 用户 |\n| Client | 客户端应用 | 第三方 App |\n| Authorization Server | 授权服务器 | Auth0 |\n| Resource Server | 资源服务器 | Google API |\n\n### 四种授权流程(Grant Types)\n\n#### 1. Authorization Code（最常用）\n\n```\n用户 → 授权服务器 → 返回 Code → 客户端用 Code 换 Token\n```\n\n适用于：有后端的 Web 应用\n\n#### 2. Client Credentials\n\n```\n服务端 → 授权服务器 → 直接返回 Token\n```\n\n适用于：服务间通信（M2M）\n\n#### 3. Password Grant（已不推荐）\n\n用户密码直接给客户端，OAuth 2.1 中已移除。\n\n#### 4. PKCE（移动端/SPA 推荐）\n\nAuthorization Code + Code Verifier，防止 Code 被截获。\n\n### OpenID Connect (OIDC)\n\nOIDC 是 OAuth 2.0 的扩展，增加了**认证**能力：\n- OAuth 2.0 解决「授权」\n- OIDC 解决「认证」\n- 返回 ID Token（JWT 格式，含用户信息）\n\n### 参考阅读\n\n- RFC 6749: OAuth 2.0\n- OAuth 2.1 Draft\n- Auth0: OAuth 2.0 Framework",
+    "example": "SELECT id, name, email FROM employees ORDER BY id LIMIT 5;"
+  },
+  {
+    "id": "auth-rbac-abac",
+    "title": "RBAC 与 ABAC 授权模型",
+    "category": "04 认证与授权",
+    "difficulty": "高级",
+    "order": 7,
+    "description": "掌握基于角色和基于属性的访问控制模型",
+    "content": "## RBAC 与 ABAC 授权模型\n\n### ACL（访问控制列表）\n\n最简单的模型：直接列出每个用户对每个资源的权限。\n\n```\n文档1 → [用户A: 读, 用户B: 读写]\n```\n\n缺点：用户多时维护困难。\n\n### RBAC（基于角色的访问控制）\n\n用户 → 角色 → 权限\n\n```\n用户A → admin 角色 → [读, 写, 删除]\n用户B → editor 角色 → [读, 写]\n用户C → viewer 角色 → [读]\n```\n\n#### RBAC 层级\n\n| 层级 | 说明 |\n|------|------|\n| RBAC0 | 基础：用户-角色-权限 |\n| RBAC1 | + 角色继承 |\n| RBAC2 | + 角色约束（互斥/数量限制） |\n| RBAC3 | RBAC1 + RBAC2 |\n\n### ABAC（基于属性的访问控制）\n\n根据用户属性、资源属性、环境属性动态判断：\n\n```\nIF 用户.department == '财务部'\n   AND 资源.type == '财务报表'\n   AND 环境.time在工作时间\nTHEN 允许读取\n```\n\n### 对比\n\n| 维度 | RBAC | ABAC |\n|------|------|------|\n| 粒度 | 角色级 | 属性级 |\n| 灵活性 | 中 | 高 |\n| 管理复杂度 | 低 | 高 |\n| 适用场景 | 组织结构清晰 | 细粒度、动态策略 |\n\n### 参考阅读\n\n- NIST RBAC 标准\n- OPA (Open Policy Agent) 文档\n- Casbin 权限框架",
+    "example": "SELECT department AS 角色, COUNT(*) AS 人数 FROM employees GROUP BY department ORDER BY 人数 DESC;"
+  },
+  {
+    "id": "auth-sso-saml",
+    "title": "SSO 单点登录与 SAML",
+    "category": "04 认证与授权",
+    "difficulty": "高级",
+    "order": 8,
+    "description": "掌握单点登录原理、SAML 协议与 CAS 方案",
+    "content": "## SSO 单点登录与 SAML\n\n### 什么是 SSO\n\n单点登录(Single Sign-On)让用户一次认证即可访问多个应用，无需重复登录。\n\n```\n用户登录 → IdP(身份提供者)\n    ↓ 颁发票据/Token\n应用A ← 验证票据 → IdP ✓\n应用B ← 验证票据 → IdP ✓\n应用C ← 验证票据 → IdP ✓\n```\n\n### SSO 核心角色\n\n| 角色 | 说明 |\n|------|------|\n| IdP (Identity Provider) | 身份提供者，负责认证 |\n| SP (Service Provider) | 服务提供者，业务应用 |\n| User | 用户 |\n\n### 主流 SSO 协议\n\n| 协议 | 特点 | 典型场景 |\n|------|------|----------|\n| SAML 2.0 | 基于 XML，企业级 | 企业应用集成 |\n| CAS | YAML 票据，校园/企业 | 统一认证中心 |\n| OIDC | 基于 OAuth 2.0 + JWT | 现代 SaaS 应用 |\n\n### SAML 流程\n\n```\n1. 用户访问 SP → SP 重定向到 IdP\n2. 用户在 IdP 登录\n3. IdP 生成 SAML Assertion（XML格式）\n4. 重定向回 SP，携带 Assertion\n5. SP 验证 Assertion，建立会话\n```\n\n### OIDC 实现 SSO\n\n```\n1. 用户访问应用A → 重定向到 Auth0\n2. 用户登录 → 获得 ID Token\n3. 用户访问应用B → 携带 Token → 验证通过\n```\n\n> OIDC 因其轻量 JSON 格式，正逐步取代 SAML。\n\n### 参考阅读\n\n- RFC 7522: SAML 2.0 Profile for OAuth 2.0\n- Auth0: SSO Overview\n- Okta: SAML vs OIDC",
+    "example": "SELECT id, name, email FROM employees LIMIT 5;"
+  },
+  {
+    "id": "auth-token-refresh",
+    "title": "Token 刷新与会话管理",
+    "category": "04 认证与授权",
+    "difficulty": "进阶",
+    "order": 9,
+    "description": "掌握 Access Token + Refresh Token 双令牌机制与会话生命周期管理",
+    "content": "## Token 刷新与会话管理\n\n### 双令牌机制\n\n| Token | 有效期 | 用途 | 存储 |\n|------|--------|------|------|\n| Access Token | 短（15分钟） | 访问 API | 内存 / localStorage |\n| Refresh Token | 长（7天~30天） | 刷新 Access Token | HttpOnly Cookie |\n\n### 工作流程\n\n```\n1. 登录 → 返回 Access Token + Refresh Token\n2. 请求 API → 携带 Access Token\n3. Access Token 过期 → 用 Refresh Token 换新 Access Token\n4. Refresh Token 过期 → 用户重新登录\n```\n\n### 刷新流程\n\n```\nPOST /auth/refresh\nCookie: refresh_token=xxx\n\n200 OK\n{\n  \"access_token\": \"new_jwt...\"\n}\n```\n\n### 安全设计\n\n#### Refresh Token 轮换\n\n每次刷新时发放新的 Refresh Token，旧的失效：\n```\n旧 RT → 使用 → 新 AT + 新 RT\n旧 RT 立即失效\n```\n\n#### Refresh Token 复用检测\n\n如果检测到已失效的 RT 被使用 → 可能被盗 → 撤销整个会话链。\n\n### 会话管理\n\n#### 会话状态\n\n| 状态 | 说明 |\n|------|------|\n| Active | 活跃会话 |\n| Idle | 闲置（超时未操作） |\n| Expired | 已过期 |\n| Revoked | 主动撤销 |\n\n#### 多设备管理\n\n用户可以在多个设备登录，每个设备独立会话：\n- 查看「已登录设备列表」\n- 远程撤销某个设备的会话\n- 修改密码后撤销所有会话\n\n### 参考阅读\n\n- RFC 6749: OAuth 2.0 Refresh Token\n- Auth0: Token Best Practices\n- OWASP: Session Management",
+    "example": "SELECT id, name, hire_date FROM employees ORDER BY hire_date DESC LIMIT 5;"
+  },
+  {
+    "id": "auth-zero-trust",
+    "title": "零信任架构",
+    "category": "04 认证与授权",
+    "difficulty": "高级",
+    "order": 10,
+    "description": "理解零信任安全模型、Never Trust Always Verify 原则与落地实践",
+    "content": "## 零信任架构\n\n### 传统边界安全 vs 零信任\n\n| 模型 | 原理 | 问题 |\n|------|------|------|\n| 城堡护城河 | 内网可信，外网不可信 | 内网被攻破后横向移动 |\n| 零信任 | 不信任任何人，持续验证 | 消除隐式信任 |\n\n### 零信任核心原则\n\n1. **永不信任，始终验证**：每次请求都验证身份和权限\n2. **最小权限**：只授予完成任务所需的最小权限\n3. **假定已被攻破**：系统设计假设攻击者已在内部\n4. **持续评估**：不是一次性认证，而是持续评估风险\n\n### 零信任架构组件\n\n```\n用户 → 设备 → 网络 → 应用 → 数据\n ↑      ↑      ↑      ↑      ↑\n认证   合规   加密   授权   分类\n```\n| 组件 | 说明 |\n|------|------|\n| 身份代理(PAM) | 统一身份入口 |\n| 设备安全态势 | 检查设备是否合规（补丁、安全软件） |\n| 微分段 | 网络层面细粒度隔离 |\n| 策略引擎 | 基于上下文动态决策 |\n| 持续监控 | 实时评估风险信号 |\n\n### 零信任落地\n\n#### BeyondCorp (Google)\n\nGoogle 的零信任实践：\n- 取消 VPN，所有访问通过身份代理\n- 设备证书 + 用户身份双重认证\n- 基于设备、用户、上下文的动态授权\n\n#### SPA (Service Mesh)\n\n微服务间的零信任：\n- 服务间 mTLS 双向认证\n- 每个请求携带 Token\n- Sidecar 代理统一鉴权\n\n### 参考阅读\n\n- NIST SP 800-207 Zero Trust Architecture\n- Google BeyondCorp Papers\n- 《零信任网络》Evan Gilman",
+    "example": "SELECT e.name, e.department, d.location FROM employees e JOIN departments d ON e.department = d.name LIMIT 5;"
+  }
 ]
