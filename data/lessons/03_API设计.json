@@ -7,7 +7,13 @@
     "order": 1,
     "description": "理解 HTTP 请求/响应模型、方法语义与头部机制",
     "content": "## HTTP 协议基础\n\n### HTTP 请求/响应模型\n\n```\n客户端 → 请求(Request) → 服务器\n客户端 ← 响应(Response) ← 服务器\n```\n\n### HTTP 方法\n\n| 方法 | 语义 | 幂等 | 安全 |\n|------|------|------|------|\n| GET | 获取资源 | 是 | 是 |\n| POST | 创建资源 | 否 | 否 |\n| PUT | 替换资源（整体） | 是 | 否 |\n| PATCH | 修改资源（部分） | 否 | 否 |\n| DELETE | 删除资源 | 是 | 否 |\n| HEAD | 获取头信息 | 是 | 是 |\n| OPTIONS | 获取支持的方法 | 是 | 是 |\n\n### HTTP 请求结构\n\n```\nGET /users/123 HTTP/1.1\nHost: api.example.com\nAuthorization: Bearer token123\nAccept: application/json\n```\n\n### HTTP 响应结构\n\n```\nHTTP/1.1 200 OK\nContent-Type: application/json\nContent-Length: 45\n\n{\"id\": 123, \"name\": \"张三\"}\n```\n\n### 常用请求头\n\n| Header | 说明 |\n|------|------|\n| Authorization | 认证凭证 |\n| Content-Type | 请求体格式 |\n| Accept | 期望的响应格式 |\n| User-Agent | 客户端标识 |\n| Cache-Control | 缓存控制 |\n\n### 常用响应头\n\n| Header | 说明 |\n|------|------|\n| Content-Type | 响应体格式 |\n| Cache-Control | 缓存策略 |\n| Location | 新资源地址(201) |\n| Retry-After | 重试等待时间(429) |\n\n### 参考阅读\n\n- MDN: HTTP Overview\n- RFC 7231: HTTP Semantics\n- 《图解HTTP》上野宣",
-    "example": "SELECT id, name, department FROM employees WHERE department = '技术部' LIMIT 3;"
+    "example": "SELECT id, name, department FROM employees WHERE department = '技术部' LIMIT 3;",
+    "label": "HTTP 协议基础",
+    "linksTo": [
+      "api-rest-core",
+      "api-uri-design"
+    ],
+    "codeExamples": []
   },
   {
     "id": "api-rest-core",
@@ -17,7 +23,14 @@
     "order": 2,
     "description": "理解 REST 架构风格的六大约束与成熟度模型",
     "content": "## REST 核心概念与约束\n\n### 什么是 REST\n\nREST(Representational State Transfer) 是 Roy Fielding 在 2000 年博士论文中提出的架构风格。\n\n### REST 六大约束\n\n| 约束 | 说明 |\n|------|------|\n| 客户端-服务器 | 关注点分离 |\n| 无状态(Stateless) | 每个请求自包含所有信息 |\n| 可缓存(Cacheable) | 响应可标记为可缓存或不可缓存 |\n| 统一接口 | 一致的资源操作方式 |\n| 分层系统 | 客户端不需知道直接连的是服务器还是中间件 |\n| 按需代码(可选) | 服务端可下发可执行代码 |\n\n### Richardson 成熟度模型\n\n| 级别 | 说明 |\n|------|------|\n| Level 0 | HTTP 作为传输协议（SOAP-RPC 风格） |\n| Level 1 | 引入资源(Resource) |\n| Level 2 | 正确使用 HTTP 方法和状态码 |\n| Level 3 | HATEOAS（超媒体驱动） |\n\n```\nLevel 0: POST /getOrder body={id:123}\nLevel 1: POST /orders/123\nLevel 2: GET /orders/123\nLevel 3: GET /orders/123 → 响应中包含下一步操作的链接\n```\n\n### HATEOAS\n\n响应中包含相关操作的超链接：\n```json\n{\n  \"id\": 123,\n  \"status\": \"pending\",\n  \"links\": {\n    \"self\": \"/orders/123\",\n    \"pay\": \"/orders/123/pay\",\n    \"cancel\": \"/orders/123/cancel\"\n  }\n}\n```\n\n> 大多数 REST API 只到 Level 2，Level 3 实践较少。\n\n### 参考阅读\n\n- Roy Fielding 博士论文第5章\n- Martin Fowler: Richardson Maturity Model\n- RESTful Web APIs (Richardson & Ruby)",
-    "example": "SELECT id, name, salary FROM employees ORDER BY id LIMIT 5;"
+    "example": "SELECT id, name, salary FROM employees ORDER BY id LIMIT 5;",
+    "label": "REST 核心概念与约束",
+    "linksTo": [
+      "api-http-fundamentals",
+      "api-rest-design",
+      "api-status-codes"
+    ],
+    "codeExamples": []
   },
   {
     "id": "api-uri-design",
@@ -27,7 +40,13 @@
     "order": 3,
     "description": "掌握 RESTful URI 命名规范、资源嵌套与层级设计",
     "content": "## URI 设计与资源建模\n\n### URI 命名原则\n\n- 使用名词，不用动词\n- 使用复数\n- 小写，连字符分隔\n- 面向资源，不是面向动作\n\n### 好的 vs 坏的 URI\n\n| 好的 | 坏的 | 原因 |\n|------|------|------|\n| GET /users | GET /getUsers | 用名词不用动词 |\n| GET /users/123 | GET /getUser?id=123 | 资源路径 |\n| POST /users | POST /createUser | 方法即语义 |\n| GET /users/123/orders | GET /getUserOrders?uid=123 | 嵌套表达关系 |\n\n### 资源层级\n\n```\n/users                    → 所有用户\n/users/123                → 特定用户\n/users/123/orders         → 该用户的订单\n/users/123/orders/456     → 特定订单\n```\n\n### 查询参数\n\n| 参数类型 | 示例 | 说明 |\n|------|------|------|\n| 过滤 | ?status=active | 筛选条件 |\n| 排序 | ?sort=-created_at | 负号表示降序 |\n| 分页 | ?page=2&size=20 | 页码+每页条数 |\n| 字段 | ?fields=id,name,email | 只返回指定字段 |\n| 搜索 | ?q=keyword | 搜索关键词 |\n\n### 动作类操作\n\n不是所有操作都能用 CRUD 映射，如「激活用户」「取消订单」：\n\n```\nPOST /users/123/activate     → 子资源\nPOST /orders/123/cancel      → 子资源\nPATCH /users/123             → {\"status\":\"active\"}\n```\n\n### 版本化\n\n```\n/api/v1/users\n/api/v2/users\n```\n\n### 参考阅读\n\n- RESTful Web APIs (Richardson & Ruby)\n- Google API Design Guide: Resource Names\n- Microsoft REST API Guidelines",
-    "example": "SELECT id, customer_name, product, amount, status FROM orders ORDER BY id LIMIT 5;"
+    "example": "SELECT id, customer_name, product, amount, status FROM orders ORDER BY id LIMIT 5;",
+    "label": "URI 设计与资源建模",
+    "linksTo": [
+      "api-http-fundamentals",
+      "api-rest-design"
+    ],
+    "codeExamples": []
   },
   {
     "id": "api-status-codes",
@@ -37,7 +56,13 @@
     "order": 4,
     "description": "掌握 HTTP 状态码的正确使用与统一响应格式设计",
     "content": "## HTTP 状态码与响应设计\n\n### 状态码分类\n\n| 范围 | 类别 | 说明 |\n|------|------|------|\n| 1xx | 信息 | 请求已接收，继续处理 |\n| 2xx | 成功 | 请求已成功处理 |\n| 3xx | 重定向 | 需进一步操作 |\n| 4xx | 客户端错误 | 请求有误 |\n| 5xx | 服务端错误 | 服务器处理失败 |\n\n### 常用状态码\n\n| 状态码 | 含义 | 使用场景 |\n|------|------|----------|\n| 200 OK | 成功 | GET/PUT/PATCH/DELETE 成功 |\n| 201 Created | 已创建 | POST 创建成功 |\n| 204 No Content | 无内容 | DELETE 成功、无返回体 |\n| 304 Not Modified | 未修改 | 缓存命中 |\n| 400 Bad Request | 请求错误 | 参数格式错误 |\n| 401 Unauthorized | 未认证 | 缺少或无效 Token |\n| 403 Forbidden | 无权限 | 认证了但无权限 |\n| 404 Not Found | 不存在 | 资源不存在 |\n| 409 Conflict | 冲突 | 重复创建 |\n| 422 Unprocessable | 无法处理 | 参数格式对但语义错误 |\n| 429 Too Many | 限流 | 请求频率超限 |\n| 500 Internal | 服务器错误 | 代码异常 |\n| 502 Bad Gateway | 网关错误 | 上游服务不可用 |\n| 503 Unavailable | 不可用 | 服务维护中 |\n| 504 Gateway Timeout | 超时 | 上游响应超时 |\n\n### 401 vs 403\n\n```\n401: 你是谁？→ 未登录\n403: 你能做吗？→ 登录了但没权限\n```\n\n### 统一响应格式\n\n```json\n{\n  \"code\": 0,\n  \"message\": \"success\",\n  \"data\": {\n    \"id\": 123,\n    \"name\": \"张三\"\n  }\n}\n```\n\n或直接返回数据（依赖 HTTP 状态码表达结果）：\n```json\n{\n  \"id\": 123,\n  \"name\": \"张三\"\n}\n```\n\n### 参考阅读\n\n- RFC 7231: Status Codes\n- Google API Design Guide: HTTP Status Codes\n- HTTP Status Cats (趣味记忆)",
-    "example": "SELECT id, status, COUNT(*) AS 数量 FROM orders GROUP BY status;"
+    "example": "SELECT id, status, COUNT(*) AS 数量 FROM orders GROUP BY status;",
+    "label": "HTTP 状态码与响应设计",
+    "linksTo": [
+      "api-rest-core",
+      "api-rest-design"
+    ],
+    "codeExamples": []
   },
   {
     "id": "api-rest-design",
@@ -47,7 +72,15 @@
     "order": 5,
     "description": "掌握 REST 设计风格、资源建模、HTTP 方法语义、状态码使用",
     "content": "## RESTful API 设计原则\n\n### REST 核心约束\n\n参考 Roy Fielding 的博士论文，REST 的核心约束：\n- **客户端-服务端分离**\n- **无状态(Stateless)**：每个请求自包含所有信息\n- **可缓存(Cacheable)**：响应应标明是否可缓存\n- **统一接口(Uniform Interface)**\n- **分层系统(Layered System)**\n\n### 资源建模\n\nREST 的核心是「资源」，URL 标识资源：\n\n```\nGET    /users          → 用户列表\nGET    /users/123      → 单个用户\nPOST   /users          → 创建用户\nPUT    /users/123      → 更新用户(整体替换)\nPATCH  /users/123      → 更新用户(部分修改)\nDELETE /users/123      → 删除用户\nGET    /users/123/orders → 用户的订单列表\n```\n\n### URL 设计规范\n\n- 用名词不用动词：`/users` 而非 `/getUsers`\n- 用复数：`/users` 而非 `/user`\n- 用小写和连字符：`/order-items`\n- 嵌套不超过 2 层：`/users/123/orders`\n- 查询参数用于过滤：`/users?role=admin&active=true`\n\n### HTTP 方法语义\n\n| 方法 | 安全 | 幂等 | 用途 |\n|------|------|------|------|\n| GET | 是 | 是 | 查询 |\n| POST | 否 | 否 | 创建 |\n| PUT | 否 | 是 | 全量更新 |\n| PATCH | 否 | 否 | 部分更新 |\n| DELETE | 否 | 是 | 删除 |\n\n### 状态码使用\n\n| 范围 | 含义 | 常用 |\n|------|------|------|\n| 2xx | 成功 | 200, 201, 204 |\n| 3xx | 重定向 | 301, 304 |\n| 4xx | 客户端错误 | 400, 401, 403, 404, 422, 429 |\n| 5xx | 服务端错误 | 500, 502, 503 |\n\n### 统一错误格式\n\n```\nGET /users/999\n\nHTTP/1.1 404 Not Found\n\n{\n  \"error\": {\n    \"code\": \"USER_NOT_FOUND\",\n    \"message\": \"User 999 does not exist\",\n    \"details\": {\"user_id\": 999}\n  }\n}\n```\n\n### 参考阅读\n\n- Google API Design Guide\n- 《RESTful Web APIs》Richardson & Ruby\n- Stripe API Design Principles",
-    "example": "SELECT e.name, e.department, e.salary, d.location FROM employees e JOIN departments d ON e.department = d.name ORDER BY e.id LIMIT 5;"
+    "example": "SELECT e.name, e.department, e.salary, d.location FROM employees e JOIN departments d ON e.department = d.name ORDER BY e.id LIMIT 5;",
+    "label": "RESTful API 设计原则",
+    "linksTo": [
+      "api-rest-core",
+      "api-uri-design",
+      "api-status-codes",
+      "api-versioning-pagination"
+    ],
+    "codeExamples": []
   },
   {
     "id": "api-versioning-pagination",
@@ -57,7 +90,13 @@
     "order": 6,
     "description": "掌握 API 版本策略、分页设计、过滤排序的工程实践",
     "content": "## API 版本管理与分页\n\n### API 版本管理\n\n#### 版本策略\n\n| 策略 | 示例 | 优缺点 |\n|------|------|--------|\n| URL 路径 | `/v1/users` | 直观、最常用、URL 会变 |\n| 查询参数 | `/users?version=1` | URL 不变但易忽略 |\n| Header | `Accept: application/vnd.api.v1+json` | URL 干净但难调试 |\n\n> **推荐**：URL 路径版本，这是业界主流做法（GitHub, Stripe, Twitter）。\n\n### 分页设计\n\n#### 偏移分页(Offset Pagination)\n\n```\nGET /users?page=3&page_size=20\n```\n\n**优点**：简单、支持随机跳页\n**缺点**：大数据量时深翻页慢（OFFSET 扫描）\n\n#### 游标分页(Cursor Pagination)\n\n```\nGET /users?cursor=eyJpZCI6MTAwfQ&limit=20\n```\n\n返回下一页游标：\n```\nGET /users?cursor=eyJpZCI6MTIwfQ&limit=20\n```\n\n**优点**：性能稳定、数据变动不影响\n**缺点**：不能随机跳页\n\n### 分页响应格式\n\n```\nGET /users?cursor=abc&limit=20\n\n200 OK\n{\n  \"data\": [...],\n  \"pagination\": {\n    \"next_cursor\": \"def\",\n    \"has_more\": true\n  }\n}\n```\n\n### 参考阅读\n\n- Stripe API: Pagination\n- 《API Design Patterns》JJ Geewax\n- GitHub REST API Documentation",
-    "example": "SELECT id, name, salary FROM employees ORDER BY id LIMIT 5 OFFSET 0;"
+    "example": "SELECT id, name, salary FROM employees ORDER BY id LIMIT 5 OFFSET 0;",
+    "label": "API 版本管理与分页",
+    "linksTo": [
+      "api-rest-design",
+      "api-graphql-rpc"
+    ],
+    "codeExamples": []
   },
   {
     "id": "api-graphql-rpc",
@@ -67,7 +106,12 @@
     "order": 7,
     "description": "对比三种主流 API 通信范式，掌握选型决策框架",
     "content": "## REST vs GraphQL vs gRPC\n\n### 三种范式对比\n\n| 维度 | REST | GraphQL | gRPC |\n|------|------|---------|------|\n| 数据格式 | JSON/XML | JSON | Protobuf |\n| 通信方式 | HTTP/1.1 | HTTP/1.1 | HTTP/2 |\n| Schema | 可选(OpenAPI) | 必须(Type System) | 必须(Proto) |\n| 典型场景 | 前后端 API | 客户端灵活查询 | 微服务间通信 |\n| 学习曲线 | 低 | 中 | 中高 |\n\n### REST 的优势\n\n- 简单直观，生态丰富\n- HTTP 缓存天然支持\n- 浏览器友好\n- 工具链成熟\n\n### GraphQL 的优势\n\n- 客户端按需获取字段（解决 Over-fetching / Under-fetching）\n- 强类型 Schema\n- 聚合多个后端数据源\n- 实时订阅(Subscription)\n\n### gRPC 的优势\n\n- Protobuf 二进制编码，体积小速度快\n- HTTP/2 多路复用\n- 双向流(Streaming)\n- 代码自动生成（多语言）\n\n### 选型建议\n\n```\n对外 API（前端/第三方）→ REST 或 GraphQL\n微服务间通信 → gRPC\n复杂数据聚合 → GraphQL\n简单 CRUD → REST\n实时推送 → GraphQL Subscription 或 WebSocket\n```\n\n### 参考阅读\n\n- 《数据密集型应用系统设计》第4章\n- Google A Practical Guide to gRPC\n- GraphQL 官方文档",
-    "example": "SELECT e.name AS 员工, d.name AS 部门, d.budget AS 预算 FROM employees e JOIN departments d ON e.department = d.name LIMIT 5;"
+    "example": "SELECT e.name AS 员工, d.name AS 部门, d.budget AS 预算 FROM employees e JOIN departments d ON e.department = d.name LIMIT 5;",
+    "label": "REST vs GraphQL vs gRPC",
+    "linksTo": [
+      "api-versioning-pagination"
+    ],
+    "codeExamples": []
   },
   {
     "id": "api-error-handling",
@@ -77,7 +121,13 @@
     "order": 8,
     "description": "掌握 API 错误响应规范、错误码体系设计与全局异常处理",
     "content": "## API 错误处理与异常设计\n\n### 错误响应规范\n\n#### 不要只返回错误码\n\n```\n# 不好的做法\nHTTP/1.1 400 Bad Request\n\"invalid request\"\n\n# 好的做法\nHTTP/1.1 400 Bad Request\n{\n  \"error\": {\n    \"code\": \"VALIDATION_ERROR\",\n    \"message\": \"Email format is invalid\",\n    \"field\": \"email\",\n    \"value\": \"abc@\",\n    \"documentation\": \"https://api.example.com/docs/errors#validation\"\n  }\n}\n```\n\n### 错误码体系\n\n#### 分层错误码\n\n| 层级 | 格式 | 示例 |\n|------|------|------|\n| HTTP 状态码 | 标准语义 | 404, 422, 500 |\n| 业务错误码 | 模块_动作_错误 | USER_CREATE_DUPLICATE |\n| 子错误码 | 数字编号 | 40001 |\n\n#### 常见业务错误码\n\n| 错误码 | HTTP | 含义 |\n|--------|------|------|\n| VALIDATION_ERROR | 422 | 请求参数校验失败 |\n| UNAUTHORIZED | 401 | 未认证 |\n| FORBIDDEN | 403 | 无权限 |\n| NOT_FOUND | 404 | 资源不存在 |\n| CONFLICT | 409 | 资源冲突（重复创建） |\n| RATE_LIMITED | 429 | 请求频率超限 |\n| INTERNAL_ERROR | 500 | 服务器内部错误 |\n\n### 全局异常处理\n\n```\ntry:\n    result = process_request()\nexcept ValidationError as e:\n    return error_response('VALIDATION_ERROR', e.detail, 422)\nexcept NotFoundError as e:\n    return error_response('NOT_FOUND', str(e), 404)\nexcept Exception as e:\n    log_error(e)\n    return error_response('INTERNAL_ERROR', 'Internal server error', 500)\n```\n\n### 幂等性与重试\n\n对于可重试的错误（5xx、429），客户端应：\n- 使用指数退避重试\n- 携带幂等 Key 避免重复操作\n\n### 参考阅读\n\n- Google API Design Guide: Errors\n- JSON API Error Objects\n- Stripe API: Error Handling",
-    "example": "SELECT id, name, COALESCE(email, '无邮箱') AS 邮箱 FROM employees LIMIT 5;"
+    "example": "SELECT id, name, COALESCE(email, '无邮箱') AS 邮箱 FROM employees LIMIT 5;",
+    "label": "API 错误处理与异常设计",
+    "linksTo": [
+      "api-rest-design",
+      "api-webhook-events"
+    ],
+    "codeExamples": []
   },
   {
     "id": "api-webhook-events",
@@ -87,7 +137,13 @@
     "order": 9,
     "description": "掌握 Webhook 设计模式、事件驱动架构与可靠回调保障",
     "content": "## Webhook 与事件回调设计\n\n### 什么是 Webhook\n\nWebhook 是一种「反向 API」模式：服务端主动向客户端推送事件通知。\n\n```\n传统 API：客户端 → 请求 → 服务端返回\nWebhook：  服务端 → POST → 客户端的回调 URL\n```\n\n### 典型场景\n\n| 场景 | 事件 |\n|------|------|\n| 支付 | payment.success, payment.failed |\n| Git | push, pull_request.merged |\n| CI/CD | build.complete, deploy.success |\n| 消息 | message.received |\n\n### Webhook 设计要点\n\n#### 1. 事件格式\n\n```json\n{\n  \"event_id\": \"evt_abc123\",\n  \"event_type\": \"payment.success\",\n  \"timestamp\": \"2024-06-01T10:00:00Z\",\n  \"data\": {\n    \"payment_id\": \"pay_001\",\n    \"amount\": 10000,\n    \"currency\": \"CNY\"\n  }\n}\n```\n\n#### 2. 签名验证\n\n```\nHMAC-SHA256(secret, request_body) → X-Signature header\n```\n\n客户端校验签名，确认请求来自可信源。\n\n#### 3. 重试机制\n\n| 尝试 | 延迟 |\n|------|------|\n| 第1次 | 立即 |\n| 第2次 | 1分钟 |\n| 第3次 | 5分钟 |\n| 第4次 | 30分钟 |\n| 第5次 | 2小时 |\n\n> 超过最大重试次数后标记为失败，人工处理。\n\n#### 4. 幂等性\n\n通过 `event_id` 去重，客户端可能收到重复事件。\n\n### 事件驱动架构(EDA)\n\n```\n服务A → 发布事件 → 消息队列 → 服务B订阅处理\n                              → 服务C订阅处理\n```\n\n- 解耦：服务A不关心谁消费\n- 可扩展：新增消费者不影响生产者\n- 可靠：消息队列保证持久化\n\n### 参考阅读\n\n- Stripe Webhooks Documentation\n- GitHub Webhooks Documentation\n- 《数据密集型应用系统设计》第11章",
-    "example": "SELECT id, customer_name, status, order_date FROM orders WHERE status IN ('completed', 'shipped') ORDER BY order_date DESC;"
+    "example": "SELECT id, customer_name, status, order_date FROM orders WHERE status IN ('completed', 'shipped') ORDER BY order_date DESC;",
+    "label": "Webhook 与事件回调设计",
+    "linksTo": [
+      "api-error-handling",
+      "api-doc-openapi"
+    ],
+    "codeExamples": []
   },
   {
     "id": "api-doc-openapi",
@@ -97,6 +153,11 @@
     "order": 10,
     "description": "掌握 OpenAPI/Swagger 文档规范、API 契约与文档自动化生成",
     "content": "## API 文档与 OpenAPI 规范\n\n### 为什么 API 文档重要\n\n- 前端依赖文档对接接口\n- 第三方开发者需要文档集成\n- 文档即契约(Contract)，前后端并行开发\n- 自动生成 Mock 和 SDK\n\n### OpenAPI 规范\n\nOpenAPI（前身 Swagger）是 REST API 的标准描述格式。\n\n#### OpenAPI 3.0 结构\n\n```yaml\nopenapi: 3.0.3\ninfo:\n  title: User API\n  version: 1.0.0\npaths:\n  /users:\n    get:\n      summary: 获取用户列表\n      parameters:\n        - name: page\n          in: query\n          schema:\n            type: integer\n            default: 1\n      responses:\n        '200':\n          description: 成功\n          content:\n            application/json:\n              schema:\n                $ref: '#/components/schemas/UserList'\n    post:\n      summary: 创建用户\n      requestBody:\n        content:\n          application/json:\n            schema:\n              $ref: '#/components/schemas/UserCreate'\n      responses:\n        '201':\n          description: 创建成功\ncomponents:\n  schemas:\n    User:\n      type: object\n      properties:\n        id:\n          type: integer\n        name:\n          type: string\n        email:\n          type: string\n          format: email\n```\n\n### 文件即代码 vs 代码即文档\n\n| 方式 | 说明 | 工具 |\n|------|------|------|\n| 文件优先 | 先写 OpenAPI YAML，再生成代码 | Swagger Codegen |\n| 代码优先 | 代码注解自动生成文档 | FastAPI, springdoc |\n\n### API 文档最佳实践\n\n- 提供交互式测试（Swagger UI）\n- 包含请求和响应示例\n- 标注字段是否必填\n- 文档版本与 API 版本同步\n- 提供 Mock 服务用于前端开发\n\n### 参考阅读\n\n- OpenAPI Specification 3.1\n- Swagger UI Documentation\n- Stoplight: API Design",
-    "example": "SELECT e.name, e.salary, d.location FROM employees e JOIN departments d ON e.department = d.name WHERE d.location = '北京' LIMIT 5;"
+    "example": "SELECT e.name, e.salary, d.location FROM employees e JOIN departments d ON e.department = d.name WHERE d.location = '北京' LIMIT 5;",
+    "label": "API 文档与 OpenAPI 规范",
+    "linksTo": [
+      "api-webhook-events"
+    ],
+    "codeExamples": []
   }
 ]

@@ -4,16 +4,27 @@ import (
 	"fmt"
 )
 
-// Lesson represents a SQL lesson
+// Lesson represents a SQL lesson (also serves as knowledge-network node)
 type Lesson struct {
-	ID          string `json:"id"`
-	Title       string  `json:"title"`
-	Category    string  `json:"category"`
-	Difficulty  string  `json:"difficulty"`
-	Order       int     `json:"order"`
-	Description string  `json:"description"`
-	Content     string  `json:"content"`
-	Example     string  `json:"example"`
+	ID          string         `json:"id"`
+	Title       string         `json:"title"`
+	Category    string         `json:"category"`
+	Difficulty  string         `json:"difficulty"`
+	Order       int            `json:"order"`
+	Description string         `json:"description"`
+	Content     string         `json:"content"`
+	Example     string         `json:"example"`
+	// 知识网络扩展字段（课程学习视图不使用，知识网络视图使用）
+	Label       string         `json:"label,omitempty"`
+	LinksTo     []string       `json:"linksTo,omitempty"`
+	CodeExamples []CodeExample `json:"codeExamples,omitempty"`
+}
+
+// CodeExample represents a code example attached to a knowledge node
+type CodeExample struct {
+	Title    string `json:"title"`
+	Language string `json:"language"`
+	Code     string `json:"code"`
 }
 
 // GetLessons returns all available lessons (loaded from JSON files)

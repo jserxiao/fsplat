@@ -1,14 +1,16 @@
 <script setup>
 import { ref } from 'vue'
-import { BookOpen, Target, Zap, Database, GraduationCap, Upload, Server } from 'lucide-vue-next'
+import { BookOpen, Target, Zap, Database, GraduationCap, Upload, Server, Share2 } from 'lucide-vue-next'
 import LessonView from './views/LessonView.vue'
 import ExerciseView from './views/ExerciseView.vue'
 import PlaygroundView from './views/PlaygroundView.vue'
 import ApiServiceView from './views/ApiServiceView.vue'
 import ImportDialog from './components/ImportDialog.vue'
+import KnowledgeNetwork from './components/knowledge-network/KnowledgeNetwork.vue'
 
 const activeView = ref('lessons') // 'lessons' | 'exercises' | 'playground' | 'api-service'
 const showImport = ref(false)
+const showKnowledgeNetwork = ref(false)
 const refreshKey = ref(0)
 
 const navItems = [
@@ -48,11 +50,15 @@ function onImported() {
         </a>
       </nav>
 
-      <!-- 导入课程入口 -->
+      <!-- 导入课程入口 + 知识网络 -->
       <div class="sidebar-mid">
         <a class="nav-item import-btn" @click="openImport">
           <Upload :size="18" class="nav-icon" />
           <span class="nav-label">导入课程</span>
+        </a>
+        <a class="nav-item knowledge-btn" @click="showKnowledgeNetwork = true">
+          <Share2 :size="18" class="nav-icon" />
+          <span class="nav-label">知识网络</span>
         </a>
       </div>
 
@@ -74,6 +80,9 @@ function onImported() {
 
     <!-- 导入对话框 -->
     <ImportDialog v-if="showImport" @imported="onImported" @close="showImport = false" />
+
+    <!-- 知识网络 -->
+    <KnowledgeNetwork :visible="showKnowledgeNetwork" @close="showKnowledgeNetwork = false" />
   </div>
 </template>
 
@@ -168,6 +177,14 @@ function onImported() {
 
 .import-btn .nav-icon {
   color: var(--success-light);
+}
+
+.knowledge-btn .nav-icon {
+  color: #a78bfa;
+}
+
+.knowledge-btn:hover .nav-icon {
+  color: #c4b5fd;
 }
 
 .sidebar-footer {
