@@ -100,6 +100,24 @@ func (a *App) SaveCategory(cat CategoryInfo) SaveLessonResult {
 	}
 }
 
+// DeleteCategory deletes a custom category by key.
+// Also deletes all lessons under that category and cleans linksTo references.
+func (a *App) DeleteCategory(key string) SaveLessonResult {
+	if key == "" {
+		return SaveLessonResult{Error: "分类 key 不能为空"}
+	}
+
+	err := store.deleteCustomCategory(key)
+	if err != nil {
+		return SaveLessonResult{Error: err.Error(), Message: "删除失败"}
+	}
+
+	return SaveLessonResult{
+		Success: true,
+		Message: fmt.Sprintf("分类 %s 已删除", key),
+	}
+}
+
 // ImportResult represents the result of importing lessons/exercises
 type ImportResult struct {
 	Success bool   `json:"success"`

@@ -14,7 +14,7 @@
  */
 
 // 静态导入 Wails 生成的 Go 绑定（不使用动态 import()）
-import { GetLessons, GetCategories, SaveLesson, SaveCategory } from '../../wailsjs/go/main/App'
+import { GetLessons, GetCategories, SaveLesson, DeleteLesson, SaveCategory, DeleteCategory } from '../../wailsjs/go/main/App'
 
 // 节点分类及颜色 —— 与 data/categories.json 保持一致
 export const categories = {
@@ -165,5 +165,35 @@ export async function saveKnowledgeCategory(key, label, color, bgColor) {
   } catch (err) {
     console.error('保存分类失败:', err)
     return { success: false, message: '保存失败', error: String(err) }
+  }
+}
+
+/**
+ * 删除知识节点到后端（同时后端会清理其他节点中指向它的 linksTo）
+ * @param {string} id - 节点 ID
+ * @returns {Promise<{ success: boolean, message: string, error: string }>}
+ */
+export async function deleteKnowledgeNode(id) {
+  try {
+    const result = await DeleteLesson(id)
+    return result
+  } catch (err) {
+    console.error('删除节点失败:', err)
+    return { success: false, message: '删除失败', error: String(err) }
+  }
+}
+
+/**
+ * 删除自定义分类到后端（同时删除该分类下所有节点，并清理 linksTo）
+ * @param {string} key - 分类 key
+ * @returns {Promise<{ success: boolean, message: string, error: string }>}
+ */
+export async function deleteKnowledgeCategory(key) {
+  try {
+    const result = await DeleteCategory(key)
+    return result
+  } catch (err) {
+    console.error('删除分类失败:', err)
+    return { success: false, message: '删除失败', error: String(err) }
   }
 }

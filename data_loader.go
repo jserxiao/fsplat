@@ -427,7 +427,7 @@ func (s *lessonStore) saveLesson(lesson Lesson) error {
 	return nil
 }
 
-// deleteLesson 删除一个课程
+// deleteLesson 删除一个课程，并清理其他课程中指向它的 linksTo
 func (s *lessonStore) deleteLesson(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -445,7 +445,20 @@ func (s *lessonStore) deleteLesson(id string) error {
 		return fmt.Errorf("课程 %s 不存在", id)
 	}
 
-	// 从用户数据文件中删除（检查所有用户 JSON 文件）
+	// 清理内存中其他课程的 linksTo 中对该 id 的引用
+	for i := range s.lessons {
+		if len(s.lessons[i].LinksTo) > 0 {
+			filtered := make([]string, 0, len(s.lessons[i].LinksTo))
+			for _, lid := range s.lessons[i].LinksTo {
+				if lid != id {
+					filtered = append(filtered, lid)
+				}
+			}
+			s.lessons[i].LinksTo = filtered
+		}
+	}
+
+	// 从用户数据文件中删除（检查所有用户 JSON 文件），同时清理 linksTo
 	lessonsDir := filepath.Join(s.userDataDir, "lessons")
 	entries, _ := os.ReadDir(lessonsDir)
 	for _, entry := range entries {
@@ -462,11 +475,28 @@ func (s *lessonStore) deleteLesson(id string) error {
 			continue
 		}
 		modified := false
+		// 删除该课程
 		for i, l := range items {
 			if l.ID == id {
 				items = append(items[:i], items[i+1:]...)
 				modified = true
 				break
+			}
+		}
+		// 清理其他课程的 linksTo
+		for i := range items {
+			if len(items[i].LinksTo) > 0 {
+				origLen := len(items[i].LinksTo)
+				filtered := make([]string, 0, origLen)
+				for _, lid := range items[i].LinksTo {
+					if lid != id {
+						filtered = append(filtered, lid)
+					}
+				}
+				if len(filtered) != origLen {
+					items[i].LinksTo = filtered
+					modified = true
+				}
 			}
 		}
 		if modified {
@@ -479,7 +509,125 @@ func (s *lessonStore) deleteLesson(id string) error {
 		}
 	}
 
-	fmt.Printf("已删除课程: %s\n", id)
+	fmt.Printf("已删除课程: %s (已清理关联引用)\n", id)
+	return nil
+}
+
+// deleteCustomCategory 删除一个自定义分类，并删除该分类下所有课程，同时清理其他课程的 linksTo
+func (s *lessonStore) deleteCustomCategory(key string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// 找到分类
+	catLabel := ""
+	found := false
+	for i, c := range s.customCategories {
+		if c.Key == key {
+			catLabel = c.Label
+			s.customCategories = append(s.customCategories[:i], s.customCategories[i+1:]...)
+			found = true
+			break
+		}
+	}
+	if !found {
+		return fmt.Errorf("分类 %s 不存在或为内置分类（不可删除）", key)
+	}
+
+	// 找到该分类下所有课程 ID
+	var idsToDelete []string
+	for _, l := range s.lessons {
+		if l.Category == catLabel {
+			idsToDelete = append(idsToDelete, l.ID)
+		}
+	}
+
+	// 从内存中删除该分类的课程
+	remaining := make([]Lesson, 0, len(s.lessons))
+	for _, l := range s.lessons {
+		if l.Category != catLabel {
+			remaining = append(remaining, l)
+		}
+	}
+	s.lessons = remaining
+
+	// 清理内存中其他课程的 linksTo
+	idSet := make(map[string]bool)
+	for _, id := range idsToDelete {
+		idSet[id] = true
+	}
+	for i := range s.lessons {
+		if len(s.lessons[i].LinksTo) > 0 {
+			filtered := make([]string, 0, len(s.lessons[i].LinksTo))
+			for _, lid := range s.lessons[i].LinksTo {
+				if !idSet[lid] {
+					filtered = append(filtered, lid)
+				}
+			}
+			s.lessons[i].LinksTo = filtered
+		}
+	}
+
+	// 从用户数据文件中删除该分类的课程并清理 linksTo
+	lessonsDir := filepath.Join(s.userDataDir, "lessons")
+	entries, _ := os.ReadDir(lessonsDir)
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		path := filepath.Join(lessonsDir, entry.Name())
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var items []Lesson
+		if err := json.Unmarshal(stripBOM(data), &items); err != nil {
+			continue
+		}
+		modified := false
+		// 删除该分类的课程
+		filtered := make([]Lesson, 0, len(items))
+		for _, l := range items {
+			if l.Category == catLabel {
+				modified = true
+			} else {
+				filtered = append(filtered, l)
+			}
+		}
+		items = filtered
+		// 清理 linksTo
+		for i := range items {
+			if len(items[i].LinksTo) > 0 {
+				origLen := len(items[i].LinksTo)
+				newLinks := make([]string, 0, origLen)
+				for _, lid := range items[i].LinksTo {
+					if !idSet[lid] {
+						newLinks = append(newLinks, lid)
+					}
+				}
+				if len(newLinks) != origLen {
+					items[i].LinksTo = newLinks
+					modified = true
+				}
+			}
+		}
+		if modified {
+			if len(items) == 0 {
+				os.Remove(path)
+			} else {
+				fileData, _ := json.MarshalIndent(items, "", "  ")
+				os.WriteFile(path, fileData, 0644)
+			}
+		}
+	}
+
+	// 更新自定义分类文件
+	catPath := s.getCategoriesFile()
+	catData, err := json.MarshalIndent(s.customCategories, "", "  ")
+	if err == nil {
+		os.WriteFile(catPath, catData, 0644)
+	}
+
+	fmt.Printf("已删除分类: %s (%s)，关联 %d 个课程已删除\n", key, catLabel, len(idsToDelete))
 	return nil
 }
 

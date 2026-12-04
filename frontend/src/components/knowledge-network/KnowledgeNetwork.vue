@@ -2,7 +2,7 @@
 import { ref, onMounted, onUnmounted, watch, computed, nextTick } from 'vue'
 import G6 from '@antv/g6'
 import { X, ExternalLink, Search, Network, Edit3, Save, Plus, Trash2, ChevronDown, Link2, FilePlus } from 'lucide-vue-next'
-import { loadKnowledgeNetwork, categories as staticCategories, saveKnowledgeNode, saveKnowledgeCategory } from '../../data/knowledge-network'
+import { loadKnowledgeNetwork, categories as staticCategories, saveKnowledgeNode, saveKnowledgeCategory, deleteKnowledgeNode, deleteKnowledgeCategory } from '../../data/knowledge-network'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -1405,6 +1405,150 @@ function saveEdit() {
   }
 }
 
+/**
+ * 判断分类是否为内置分类（不可删除）
+ */
+const BUILTIN_CAT_KEYS = new Set([
+  '01_data_modeling', '02_concurrency', '03_api_design', '04_auth',
+  '05_sql_migration', '06_deploy', '07_observability', '08_security',
+])
+function isBuiltinCategory(key) {
+  return BUILTIN_CAT_KEYS.has(key)
+}
+
+/**
+ * 删除当前选中的节点
+ * 同时从 localNodes / localEdges 中移除，并清理其他节点的 linksTo
+ */
+function deleteSelectedNode() {
+  if (!selectedNode.value) return
+  const node = selectedNode.value
+  const nodeId = node.id
+
+  // 确认删除
+  if (!confirm(`确定删除节点「${node.label}」吗？\n关联此节点的其他节点将自动解除关联。`)) return
+
+  // 从 localNodes 中删除
+  localNodes.value = localNodes.value.filter(n => n.id !== nodeId)
+
+  // 从 localEdges 中删除相关边
+  localEdges.value = localEdges.value.filter(e => e.source !== nodeId && e.target !== nodeId)
+
+  // 清理其他节点的 linksTo
+  for (const n of localNodes.value) {
+    if (n.linksTo && n.linksTo.includes(nodeId)) {
+      n.linksTo = n.linksTo.filter(id => id !== nodeId)
+    }
+  }
+
+  // 从图谱中移除节点和边
+  if (graph) {
+    try {
+      const gNode = graph.findById(nodeId)
+      if (gNode) graph.removeItem(gNode)
+    } catch (err) {
+      // 节点可能不在图谱中
+    }
+  }
+
+  // 清空选中状态
+  selectedNode.value = null
+  editForm.value = null
+  isEditing.value = false
+  isCreating.value = false
+
+  // 调用后端删除（后端会同步清理文件中的 linksTo）
+  deleteKnowledgeNode(nodeId).then(result => {
+    if (result.success) {
+      console.log('节点已删除:', result.message)
+    } else {
+      console.error('节点删除失败:', result.error)
+    }
+  })
+}
+
+/**
+ * 删除分类（仅自定义分类可删除）
+ * 同时删除该分类下所有节点，并清理其他节点的 linksTo
+ */
+function deleteCategory(key) {
+  const cat = categories.value[key]
+  if (!cat) return
+
+  if (isBuiltinCategory(key)) {
+    alert('内置分类不可删除')
+    return
+  }
+
+  const nodeCount = localNodes.value.filter(n => n.category === key).length
+  const msg = nodeCount > 0
+    ? `确定删除分类「${cat.label}」吗？\n该分类下 ${nodeCount} 个节点将一并删除，\n其他节点中指向它们的关联也将自动解除。`
+    : `确定删除分类「${cat.label}」吗？`
+  if (!confirm(msg)) return
+
+  // 收集要删除的节点 ID
+  const idsToDelete = localNodes.value.filter(n => n.category === key).map(n => n.id)
+  const idSet = new Set(idsToDelete)
+
+  // 从 localNodes 中删除该分类的节点
+  localNodes.value = localNodes.value.filter(n => n.category !== key)
+
+  // 从 localEdges 中删除相关边
+  localEdges.value = localEdges.value.filter(e =>
+    !idSet.has(e.source) && !idSet.has(e.target)
+  )
+
+  // 清理其他节点的 linksTo
+  for (const n of localNodes.value) {
+    if (n.linksTo && n.linksTo.some(id => idSet.has(id))) {
+      n.linksTo = n.linksTo.filter(id => !idSet.has(id))
+    }
+  }
+
+  // 从响应式 categories 中删除
+  delete categories.value[key]
+
+  // 从图谱中移除相关节点和边
+  if (graph) {
+    for (const id of idsToDelete) {
+      try {
+        const gNode = graph.findById(id)
+        if (gNode) graph.removeItem(gNode)
+      } catch (err) {
+        // 节点可能不在图谱中
+      }
+    }
+    // 移除 combo
+    try {
+      const combo = graph.findById(`combo-${key}`)
+      if (combo) graph.removeItem(combo)
+    } catch (err) {
+      // combo 可能不存在
+    }
+  }
+
+  // 重置筛选
+  if (activeCategory.value === key) {
+    activeCategory.value = null
+  }
+
+  // 清空选中状态（如果选中的节点被删除了）
+  if (selectedNode.value && idSet.has(selectedNode.value.id)) {
+    selectedNode.value = null
+    editForm.value = null
+    isEditing.value = false
+  }
+
+  // 调用后端删除（后端会同步删除文件中的节点和分类，并清理 linksTo）
+  deleteKnowledgeCategory(key).then(result => {
+    if (result.success) {
+      console.log('分类已删除:', result.message)
+    } else {
+      console.error('分类删除失败:', result.error)
+    }
+  })
+}
+
 // 同步节点的 linksTo 字段到 edges（用于数据导入的节点）
 function syncLinksToEdges(node) {
   if (!node.linksTo) return
@@ -1535,6 +1679,14 @@ watch(() => props.visible, async (val) => {
               <span class="cat-dot" :style="{ background: cat.color }"></span>
               <span class="cat-label">{{ cat.label }}</span>
               <span class="cat-count">{{ stats.byCategory[key] }}</span>
+              <button
+                v-if="!isBuiltinCategory(key)"
+                class="cat-delete-btn"
+                @click.stop="deleteCategory(key)"
+                title="删除分类"
+              >
+                <Trash2 :size="12" />
+              </button>
             </div>
           </div>
 
@@ -1620,10 +1772,16 @@ watch(() => props.visible, async (val) => {
               >
                 {{ getCategoryLabel(selectedNode.category) }}
               </span>
-              <button class="edit-btn" @click="startEdit" title="编辑节点">
-                <Edit3 :size="14" />
-                <span>编辑</span>
-              </button>
+              <div class="detail-header-actions">
+                <button class="edit-btn" @click="startEdit" title="编辑节点">
+                  <Edit3 :size="14" />
+                  <span>编辑</span>
+                </button>
+                <button class="delete-btn" @click="deleteSelectedNode" title="删除节点">
+                  <Trash2 :size="14" />
+                  <span>删除</span>
+                </button>
+              </div>
             </div>
             <h2 class="detail-title">{{ selectedNode.label }}</h2>
           </div>
@@ -2188,6 +2346,26 @@ watch(() => props.visible, async (val) => {
   border-radius: 10px;
 }
 
+.cat-delete-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  background: transparent;
+  color: #cbd5e1;
+  border-radius: 4px;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.15s;
+}
+
+.cat-delete-btn:hover {
+  background: #fee2e2;
+  color: #ef4444;
+}
+
 .search-results {
   flex: 1;
   overflow-y: auto;
@@ -2436,6 +2614,33 @@ watch(() => props.visible, async (val) => {
   background: #6366f1;
   color: white;
   border-color: #6366f1;
+}
+
+.detail-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.delete-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 10px;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  background: white;
+  color: #ef4444;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.delete-btn:hover {
+  background: #ef4444;
+  color: white;
+  border-color: #ef4444;
 }
 
 .detail-title {
