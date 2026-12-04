@@ -2,7 +2,7 @@
 import { ref, onMounted, onUnmounted, watch, computed, nextTick } from 'vue'
 import G6 from '@antv/g6'
 import { X, ExternalLink, Search, Network, Edit3, Save, Plus, Trash2, ChevronDown, Link2, FilePlus } from 'lucide-vue-next'
-import { loadKnowledgeNetwork, categories } from '../../data/knowledge-network'
+import { loadKnowledgeNetwork, categories as staticCategories, saveKnowledgeNode, saveKnowledgeCategory } from '../../data/knowledge-network'
 
 const props = defineProps({
   visible: { type: Boolean, default: false },
@@ -22,7 +22,89 @@ const editForm = ref(null)
 const showLinkPicker = ref(false) // 关联选择器
 const linkSearchQuery = ref('') // 关联搜索
 
-// 数据加载状态
+// 响应式分类列表（可动态新增大类）
+const categories = ref({ ...staticCategories })
+
+// 预设颜色池（新增大类时自动分配）
+const colorPool = [
+  { color: '#e74c3c', bgColor: '#fdf2f2' },
+  { color: '#e67e22', bgColor: '#fef5eb' },
+  { color: '#2ecc71', bgColor: '#f0fdf4' },
+  { color: '#3498db', bgColor: '#eff6ff' },
+  { color: '#9b59b6', bgColor: '#faf5ff' },
+  { color: '#1abc9c', bgColor: '#f0fdfa' },
+  { color: '#f39c12', bgColor: '#fef9e7' },
+  { color: '#8e44ad', bgColor: '#faf5ff' },
+  { color: '#34495e', bgColor: '#f8fafc' },
+  { color: '#d35400', bgColor: '#fef5eb' },
+  { color: '#16a085', bgColor: '#f0fdfa' },
+  { color: '#c0392b', bgColor: '#fdf2f2' },
+]
+
+// 新增大类弹窗状态
+const showAddCategory = ref(false)
+const newCategoryName = ref('')
+const newCategoryColorIdx = ref(0)
+
+const colorOptions = computed(() =>
+  colorPool.map((c, i) => ({ idx: i, ...c, used: isColorUsed(c.color) }))
+)
+
+function isColorUsed(color) {
+  return Object.values(categories.value).some(c => c.color === color)
+}
+
+function openAddCategory() {
+  // 自动选下一个未使用的颜色
+  const idx = colorPool.findIndex((c, i) => !isColorUsed(c.color))
+  newCategoryColorIdx.value = idx >= 0 ? idx : 0
+  newCategoryName.value = ''
+  showAddCategory.value = true
+}
+
+function confirmAddCategory() {
+  const name = newCategoryName.value.trim()
+  if (!name) return
+
+  // 生成唯一 key
+  const existingKeys = Object.keys(categories.value)
+  const maxNum = existingKeys.reduce((max, k) => {
+    const m = k.match(/^(\d+)/)
+    return m ? Math.max(max, parseInt(m[1])) : max
+  }, 0)
+  const paddedNum = String(maxNum + 1).padStart(2, '0')
+  const key = `${paddedNum}_${name.replace(/\s+/g, '_').toLowerCase()}`
+
+  const colorData = colorPool[newCategoryColorIdx.value] || colorPool[0]
+  categories.value[key] = {
+    label: name,
+    color: colorData.color,
+    bgColor: colorData.bgColor,
+  }
+
+  showAddCategory.value = false
+  newCategoryName.value = ''
+
+  // 保存到后端文件
+  saveKnowledgeCategory(key, name, colorData.color, colorData.bgColor).then(result => {
+    if (result.success) {
+      console.log('分类已保存到文件:', result.message)
+    } else {
+      console.error('分类保存失败:', result.error)
+    }
+  })
+
+  // 重建图谱以显示新大类
+  nextTick(() => {
+    destroyGraph()
+    setTimeout(initGraph, 100)
+  })
+}
+
+function cancelAddCategory() {
+  showAddCategory.value = false
+  newCategoryName.value = ''
+}
 const dataLoaded = ref(false)
 
 // 深拷贝节点数据，使其可编辑（初始为空，异步加载后填充）
@@ -34,6 +116,8 @@ const localEdges = ref([])
  */
 async function fetchData() {
   const { nodes: knNodes, edges: knEdges } = await loadKnowledgeNetwork()
+  // loadKnowledgeNetwork 已将后端自定义分类合并到 staticCategories，同步到响应式 categories
+  categories.value = { ...staticCategories }
   localNodes.value = knNodes
   localEdges.value = knEdges
   dataLoaded.value = true
@@ -97,20 +181,20 @@ const linkableNodes = computed(() => {
 const stats = computed(() => {
   const total = localNodes.value.length
   const byCategory = {}
-  for (const key of Object.keys(categories)) {
+  for (const key of Object.keys(categories.value)) {
     byCategory[key] = localNodes.value.filter(n => n.category === key).length
   }
   return { total, byCategory }
 })
 
-// G6 自定义节点：圆圈内显示文字
+// G6 自定义节点：圆圈内显示文字（知识点小圆）
 function registerCircleTextNode() {
   G6.registerNode('circle-text', {
     draw(cfg, group) {
       const hasLabel = cfg.label && cfg.label.length > 0
       // 根据标签长度动态调整大小
       const labelLen = hasLabel ? cfg.label.length : 0
-      const baseSize = Math.max(50, Math.min(90, 40 + labelLen * 7))
+      const baseSize = Math.max(46, Math.min(76, 36 + labelLen * 6))
       const size = cfg.size || baseSize
       const radius = size / 2
 
@@ -131,7 +215,6 @@ function registerCircleTextNode() {
 
       // 文字标签（放在圆圈内）
       if (hasLabel) {
-        // 如果文字过长，截断
         let displayLabel = cfg.label
         const maxChars = Math.floor(radius / 6)
         if (displayLabel.length > maxChars) {
@@ -145,7 +228,7 @@ function registerCircleTextNode() {
             text: displayLabel,
             textAlign: 'center',
             textBaseline: 'middle',
-            fontSize: cfg.labelCfg?.style?.fontSize || 11,
+            fontSize: cfg.labelCfg?.style?.fontSize || 10,
             fill: cfg.labelCfg?.style?.fill || '#475569',
             fontWeight: cfg.labelCfg?.style?.fontWeight || 600,
             cursor: 'pointer',
@@ -200,7 +283,396 @@ function registerCircleTextNode() {
   }, 'single-node')
 }
 
+// G6 自定义 Combo：大类包裹圆
+function registerCategoryCombo() {
+  G6.registerCombo('category-circle', {
+    // 覆盖基类的 drawLabel，阻止 G6 在顶部重复绘制标题
+    drawLabel(cfg, group) {
+      return null
+    },
+    updateLabel(cfg, item) {
+      // 不执行任何操作
+    },
+    draw(cfg, group) {
+      const padding = cfg.padding || 50
+      const r = Math.max(cfg.r || 120, padding)
+
+      // 大圆背景（半透明）
+      const circle = group.addShape('circle', {
+        attrs: {
+          x: 0,
+          y: 0,
+          r,
+          fill: cfg.style?.fill || '#f1f5f9',
+          stroke: cfg.style?.stroke || '#cbd5e1',
+          lineWidth: cfg.style?.lineWidth || 2,
+          lineDash: cfg.style?.lineDash || [8, 4],
+          opacity: cfg.style?.opacity ?? 0.5,
+          cursor: 'pointer',
+        },
+        draggable: true,
+        name: 'combo-circle',
+      })
+
+      // 分类标签（显示在大圆正中心）
+      if (cfg.label) {
+        group.addShape('text', {
+          attrs: {
+            x: 0,
+            y: 0,
+            text: cfg.label,
+            textAlign: 'center',
+            textBaseline: 'middle',
+            fontSize: cfg.labelCfg?.style?.fontSize || 14,
+            fill: cfg.labelCfg?.style?.fill || '#64748b',
+            fontWeight: cfg.labelCfg?.style?.fontWeight || 700,
+            cursor: 'pointer',
+          },
+          draggable: true,
+          name: 'combo-text',
+        })
+      }
+
+      return circle
+    },
+    setState(name, value, item) {
+      if (!item) return
+      const group = item.getContainer()
+      const circleShape = group.find(elem => elem.get('name') === 'combo-circle')
+      if (!circleShape) return
+
+      if (name === 'active' && value) {
+        circleShape.attr({
+          opacity: 0.7,
+          lineWidth: 3,
+          lineDash: [],
+        })
+      } else if (name === 'active' && !value) {
+        circleShape.attr({
+          opacity: 0.5,
+          lineWidth: 2,
+          lineDash: [8, 4],
+        })
+      } else if (name === 'inactive' && value) {
+        circleShape.attr({
+          opacity: 0.1,
+        })
+      } else if (name === 'inactive' && !value) {
+        circleShape.attr({
+          opacity: 0.5,
+        })
+      }
+    },
+  }, 'circle')
+}
+
 let resizeObserver = null
+let forceAnimationId = null
+
+/**
+ * 自定义力导向模拟（大圆 + 小圆双层级物理引擎）：
+ *
+ * 大圆层级：
+ * - 大圆向画布中心做轻微引力回归 + 随机微动
+ * - 大圆之间硬碰撞反弹（保证不重叠）
+ *
+ * 小圆层级：
+ * - 小圆在大圆内以恒定速度随机方向匀速运动
+ * - 碰到其他小圆 → 弹性碰撞改变方向
+ * - 碰到大圆边界 → 法线反射改变方向
+ * - 大圆移动时小圆跟随平移
+ */
+function startForceSimulation(graph, comboCenters, comboRadiusMap, catGroups) {
+  if (forceAnimationId) {
+    cancelAnimationFrame(forceAnimationId)
+    forceAnimationId = null
+  }
+
+  // ===== 小圆数据 =====
+  const nodeComboMap = {}
+  const nodeRadius = 28
+  Object.keys(catGroups).forEach(catKey => {
+    catGroups[catKey].forEach(n => {
+      nodeComboMap[n.id] = catKey
+    })
+  })
+
+  const nodeVel = {}    // { id: { vx, vy } }
+  const nodePos = {}    // { id: { x, y } }
+
+  // 小圆初始速度：随机方向 + 恒定速率
+  const SMALL_SPEED = 1.5 // 小圆匀速运动速率（px/帧）
+
+  graph.getNodes().forEach(n => {
+    const model = n.getModel()
+    if (model && nodeComboMap[model.id]) {
+      nodePos[model.id] = { x: model.x, y: model.y }
+      const ang = Math.random() * Math.PI * 2
+      nodeVel[model.id] = { vx: Math.cos(ang) * SMALL_SPEED, vy: Math.sin(ang) * SMALL_SPEED }
+    }
+  })
+  const nodeIds = Object.keys(nodePos)
+
+  // ===== 大圆数据 =====
+  const comboKeys = Object.keys(comboCenters)
+
+  // 记录大圆初始位置作为「锚点」，大圆在锚点附近微动
+  const comboAnchor = {} // { catKey: { x, y } }
+  const comboState = {}  // { catKey: { x, y, vx, vy, r } }
+  comboKeys.forEach(catKey => {
+    comboAnchor[catKey] = { x: comboCenters[catKey].x, y: comboCenters[catKey].y }
+    comboState[catKey] = {
+      x: comboCenters[catKey].x,
+      y: comboCenters[catKey].y,
+      vx: 0,
+      vy: 0,
+      r: comboRadiusMap[catKey],
+    }
+  })
+
+  // 画布中心（大圆向中心回归）
+  const cw = graph.get('width') / 2
+  const ch = graph.get('height') / 2
+
+  // ===== 大圆力参数 =====
+  const bGap = 25          // 大圆间最小间距
+  const bReturnForce = 0.008 // 向锚点回归的弹簧力
+  const bCenterForce = 0.003 // 向画布中心的微弱引力
+  const bJitter = 0.15    // 随机扰动
+  const bDamping = 0.95   // 阻尼
+  const bMaxSpeed = 0.8   // 最大速度（很慢）
+
+  // ===== 小圆参数 =====
+  const sMinDist = 58     // 小圆间硬碰撞距离
+  const titleRadius = 38  // 大圆标题障碍半径（小圆会碰撞到标题）
+
+  function setSmallSpeed(v, vx, vy) {
+    const s = Math.sqrt(vx * vx + vy * vy)
+    if (s < 0.01) {
+      const a = Math.random() * Math.PI * 2
+      v.vx = Math.cos(a) * SMALL_SPEED
+      v.vy = Math.sin(a) * SMALL_SPEED
+    } else {
+      v.vx = (vx / s) * SMALL_SPEED
+      v.vy = (vy / s) * SMALL_SPEED
+    }
+  }
+
+  function tick() {
+    // ==========================================
+    // 第一阶段：大圆物理（向中心微动 + 碰撞）
+    // ==========================================
+
+    // 1a. 大圆间硬碰撞
+    for (let i = 0; i < comboKeys.length; i++) {
+      for (let j = i + 1; j < comboKeys.length; j++) {
+        const c1 = comboState[comboKeys[i]]
+        const c2 = comboState[comboKeys[j]]
+        let dx = c1.x - c2.x
+        let dy = c1.y - c2.y
+        let dist = Math.sqrt(dx * dx + dy * dy)
+        if (dist < 0.1) {
+          dx = (Math.random() - 0.5)
+          dy = (Math.random() - 0.5)
+          dist = 0.1
+        }
+
+        const minDist = c1.r + c2.r + bGap
+        if (dist < minDist) {
+          const overlap = (minDist - dist) / 2
+          const nx = dx / dist
+          const ny = dy / dist
+          c1.x += nx * overlap
+          c1.y += ny * overlap
+          c2.x -= nx * overlap
+          c2.y -= ny * overlap
+          // 弹性碰撞反弹
+          const v1n = c1.vx * nx + c1.vy * ny
+          const v2n = c2.vx * nx + c2.vy * ny
+          c1.vx += (v2n - v1n) * nx
+          c1.vy += (v2n - v1n) * ny
+          c2.vx -= (v2n - v1n) * nx
+          c2.vy -= (v2n - v1n) * ny
+        }
+      }
+    }
+
+    // 1b. 大圆：向锚点回归 + 向画布中心引力 + 随机扰动 + 阻尼 + 限速
+    comboKeys.forEach(catKey => {
+      const c = comboState[catKey]
+      const anchor = comboAnchor[catKey]
+
+      // 向锚点的弹簧力（让大圆在初始位置附近微动）
+      c.vx += (anchor.x - c.x) * bReturnForce
+      c.vy += (anchor.y - c.y) * bReturnForce
+
+      // 向画布中心的微弱引力（让大圆整体向中心靠拢）
+      c.vx += (cw - c.x) * bCenterForce
+      c.vy += (ch - c.y) * bCenterForce
+
+      // 随机扰动
+      c.vx += (Math.random() - 0.5) * bJitter
+      c.vy += (Math.random() - 0.5) * bJitter
+
+      // 阻尼
+      c.vx *= bDamping
+      c.vy *= bDamping
+
+      // 限速
+      const spd = Math.sqrt(c.vx * c.vx + c.vy * c.vy)
+      if (spd > bMaxSpeed) {
+        c.vx = (c.vx / spd) * bMaxSpeed
+        c.vy = (c.vy / spd) * bMaxSpeed
+      }
+
+      // 更新位置
+      c.x += c.vx
+      c.y += c.vy
+    })
+
+    // ==========================================
+    // 第二阶段：小圆物理（匀速运动 + 碰撞改向）
+    // ==========================================
+
+    // 2a. 小圆间硬碰撞 → 弹性碰撞改变方向（同一 combo 内）
+    for (let i = 0; i < nodeIds.length; i++) {
+      for (let j = i + 1; j < nodeIds.length; j++) {
+        const id1 = nodeIds[i]
+        const id2 = nodeIds[j]
+        if (nodeComboMap[id1] !== nodeComboMap[id2]) continue
+
+        const p1 = nodePos[id1]
+        const p2 = nodePos[id2]
+        let dx = p1.x - p2.x
+        let dy = p1.y - p2.y
+        let dist = Math.sqrt(dx * dx + dy * dy)
+        if (dist < 0.1) {
+          dx = (Math.random() - 0.5)
+          dy = (Math.random() - 0.5)
+          dist = 0.1
+        }
+
+        if (dist < sMinDist) {
+          const nx = dx / dist
+          const ny = dy / dist
+          // 分离位置
+          const overlap = (sMinDist - dist) / 2
+          p1.x += nx * overlap
+          p1.y += ny * overlap
+          p2.x -= nx * overlap
+          p2.y -= ny * overlap
+          // 弹性碰撞：交换沿法线的速度分量
+          const v1 = nodeVel[id1]
+          const v2 = nodeVel[id2]
+          const v1n = v1.vx * nx + v1.vy * ny
+          const v2n = v2.vx * nx + v2.vy * ny
+          const dv = v2n - v1n
+          v1.vx += dv * nx
+          v1.vy += dv * ny
+          v2.vx -= dv * nx
+          v2.vy -= dv * ny
+          // 碰撞后重新归一化到恒定速率
+          setSmallSpeed(v1, v1.vx, v1.vy)
+          setSmallSpeed(v2, v2.vx, v2.vy)
+        }
+      }
+    }
+
+    // 2b. 小圆：跟随大圆 + 匀速运动 + 标题碰撞 + 边界反射
+    nodeIds.forEach(id => {
+      const v = nodeVel[id]
+      const p = nodePos[id]
+      const catKey = nodeComboMap[id]
+      const c = comboState[catKey]
+      const innerR = Math.max(15, c.r - nodeRadius - 10)
+
+      // 跟随大圆平移
+      p.x += c.vx
+      p.y += c.vy
+
+      // 匀速运动
+      p.x += v.vx
+      p.y += v.vy
+
+      // 碰撞大圆中心的标题（圆形障碍物）
+      const tdx = p.x - c.x
+      const tdy = p.y - c.y
+      const tdist = Math.sqrt(tdx * tdx + tdy * tdy)
+      if (tdist < titleRadius + nodeRadius) {
+        const collisionDist = titleRadius + nodeRadius
+        const nx = tdx / (tdist < 0.1 ? 0.1 : tdist)
+        const ny = tdy / (tdist < 0.1 ? 0.1 : tdist)
+        // 推到障碍物表面之外
+        p.x = c.x + nx * collisionDist
+        p.y = c.y + ny * collisionDist
+        // 法线反射
+        const vn = v.vx * nx + v.vy * ny
+        v.vx -= 2 * vn * nx
+        v.vy -= 2 * vn * ny
+        setSmallSpeed(v, v.vx, v.vy)
+      }
+
+      // 约束在大圆内 + 碰到边界法线反射
+      const dx = p.x - c.x
+      const dy = p.y - c.y
+      const distFromCenter = Math.sqrt(dx * dx + dy * dy)
+      if (distFromCenter > innerR) {
+        const nx = dx / distFromCenter
+        const ny = dy / distFromCenter
+        // 拉回边界
+        p.x = c.x + nx * innerR
+        p.y = c.y + ny * innerR
+        // 法线反射：v' = v - 2(v·n)n
+        const vn = v.vx * nx + v.vy * ny
+        v.vx -= 2 * vn * nx
+        v.vy -= 2 * vn * ny
+        // 重新归一化到恒定速率
+        setSmallSpeed(v, v.vx, v.vy)
+      }
+    })
+
+    // ==========================================
+    // 第三阶段：同步到 G6
+    // ==========================================
+
+    comboKeys.forEach(catKey => {
+      const c = comboState[catKey]
+      const comboItem = graph.findById(`combo-${catKey}`)
+      if (comboItem) {
+        const model = comboItem.getModel()
+        model.x = c.x
+        model.y = c.y
+      }
+      comboCenters[catKey].x = c.x
+      comboCenters[catKey].y = c.y
+    })
+
+    nodeIds.forEach(id => {
+      const g6Node = graph.findById(id)
+      if (g6Node) {
+        const model = g6Node.getModel()
+        model.x = nodePos[id].x
+        model.y = nodePos[id].y
+      }
+    })
+
+    graph.refreshPositions()
+
+    forceAnimationId = requestAnimationFrame(tick)
+  }
+
+  forceAnimationId = requestAnimationFrame(tick)
+}
+
+/**
+ * 停止力导向动画
+ */
+function stopForceSimulation() {
+  if (forceAnimationId) {
+    cancelAnimationFrame(forceAnimationId)
+    forceAnimationId = null
+  }
+}
 
 function initGraph() {
   if (!containerRef.value) return
@@ -224,8 +696,133 @@ function initGraph() {
     return
   }
 
-  // 注册自定义节点
+  // 注册自定义节点和 Combo
   registerCircleTextNode()
+  registerCategoryCombo()
+
+  // ===== 自定义布局：大圆不重叠 + 小圆在大圆内排列 =====
+
+  // 按分类分组节点
+  const catGroups = {} // { catKey: [nodeData, ...] }
+  localNodes.value.forEach(n => {
+    if (!catGroups[n.category]) catGroups[n.category] = []
+    catGroups[n.category].push(n)
+  })
+
+  // 为所有分类创建 combo（包括没有节点的新分类）
+  const activeCatKeys = Object.keys(categories.value)
+  const numCats = activeCatKeys.length
+
+  // 计算每个分类大圆的半径（根据节点数，空分类给默认半径）
+  const comboRadiusMap = {} // { catKey: radius }
+  activeCatKeys.forEach(catKey => {
+    const count = (catGroups[catKey] || []).length
+    comboRadiusMap[catKey] = Math.max(110, 55 + Math.sqrt(Math.max(count, 1)) * 32)
+  })
+
+  // 大圆圆心：最大的在画布中心，其余按大小递减螺旋向外排列
+  const gap = 30 // 大圆之间的最小间距
+
+  // 按半径从大到小排序
+  const sortedKeys = [...activeCatKeys].sort((a, b) => comboRadiusMap[b] - comboRadiusMap[a])
+
+  const comboCenters = {} // { catKey: { x, y } }
+  const cx = width / 2
+  const cy = height / 2
+
+  if (sortedKeys.length === 1) {
+    comboCenters[sortedKeys[0]] = { x: cx, y: cy }
+  } else {
+    // 第一个（最大的）放正中心
+    comboCenters[sortedKeys[0]] = { x: cx, y: cy }
+
+    // 其余围绕中心螺旋向外排列
+    // 用极坐标：angle 递增，radius 逐层扩大
+    let angle = -Math.PI / 2 // 从正上方开始
+    let layer = 0            // 当前圈层
+    let layerCount = 0       // 当前圈已放置数量
+    let layerCapacity = 6    // 第一圈放 6 个
+
+    for (let i = 1; i < sortedKeys.length; i++) {
+      const catKey = sortedKeys[i]
+      const myR = comboRadiusMap[catKey]
+
+      // 计算排列半径：中心大圆半径 + 当前大圆半径 + gap
+      const centerR = comboRadiusMap[sortedKeys[0]]
+      let arrangeR = centerR + myR + gap
+
+      // 如果不在第一圈，还要加上圈层间距
+      if (layer > 0) {
+        // 找同圈层中最大的半径作为基准
+        arrangeR += layer * (comboRadiusMap[sortedKeys[1]] + gap * 0.5)
+      }
+
+      comboCenters[catKey] = {
+        x: cx + Math.cos(angle) * arrangeR,
+        y: cy + Math.sin(angle) * arrangeR,
+      }
+
+      angle += (Math.PI * 2) / layerCapacity
+      layerCount++
+      if (layerCount >= layerCapacity) {
+        // 进入下一圈
+        layer++
+        layerCount = 0
+        layerCapacity += 6 // 每圈多 6 个位置
+        angle = -Math.PI / 2
+      }
+    }
+  }
+
+  // 为每个分类创建 combo 数据（fixed 让大圆位置不被力导向移动）
+  const combos = activeCatKeys.map(catKey => {
+    const cat = categories.value[catKey]
+    const r = comboRadiusMap[catKey]
+    const center = comboCenters[catKey]
+    return {
+      id: `combo-${catKey}`,
+      label: cat.label,
+      type: 'category-circle',
+      r,
+      x: center.x,
+      y: center.y,
+      padding: 30,
+      style: {
+        fill: cat.bgColor,
+        stroke: cat.color,
+        lineWidth: 2,
+        lineDash: [8, 4],
+        opacity: 0.35,
+      },
+      labelCfg: {
+        style: {
+          fill: cat.color,
+          fontSize: 13,
+          fontWeight: 700,
+        },
+      },
+    }
+  })
+
+  // 小圆在大圆内部随机初始位置（后续用力导向布局产生动态）
+  const nodePositions = {} // { nodeId: { x, y } }
+  activeCatKeys.forEach(catKey => {
+    const nodes = catGroups[catKey] || []
+    const center = comboCenters[catKey]
+    const bigR = comboRadiusMap[catKey]
+    const smallR = 28
+    const innerR = Math.max(20, bigR - smallR - 20)
+
+    nodes.forEach((node) => {
+      // 在大圆内部随机散布
+      const angle = Math.random() * Math.PI * 2
+      const dist = Math.sqrt(Math.random()) * innerR // sqrt 保证均匀分布
+      nodePositions[node.id] = {
+        x: center.x + Math.cos(angle) * dist,
+        y: center.y + Math.sin(angle) * dist,
+      }
+    })
+  })
 
   const graph = new G6.Graph({
     container: containerRef.value,
@@ -238,21 +835,10 @@ function initGraph() {
         'drag-node',
       ],
     },
-    layout: {
-      type: 'force',
-      preventOverlap: true,
-      nodeStrength: -200,
-      edgeStrength: 0.08,
-      collideStrength: 0.8,
-      nodeSize: 70,
-      linkDistance: 180,
-      alpha: 0.3,
-      alphaDecay: 0.028,
-      alphaMin: 0.01,
-    },
+    // 不使用 G6 内置布局，手动用 requestAnimationFrame 驱动自定义力导向
     defaultNode: {
       type: 'circle-text',
-      size: 64,
+      size: 56,
       style: {
         cursor: 'pointer',
       },
@@ -268,6 +854,10 @@ function initGraph() {
         },
       },
     },
+    defaultCombo: {
+      type: 'category-circle',
+      collideStrength: 1,
+    },
     nodeStateStyles: {},
     edgeStateStyles: {
       active: {
@@ -282,17 +872,28 @@ function initGraph() {
         opacity: 0.1,
       },
     },
+    comboStateStyles: {
+      active: {
+        opacity: 0.6,
+        lineWidth: 3,
+      },
+      inactive: {
+        opacity: 0.08,
+      },
+    },
   })
 
-  // 准备数据
+  // 准备数据（节点初始随机在大圆内，力导向会让它们动态排列）
   const data = {
     nodes: localNodes.value.map(n => {
-      const cat = categories[n.category] || { color: '#999', bgColor: '#f1f5f9' }
+      const cat = categories.value[n.category] || { color: '#999', bgColor: '#f1f5f9' }
+      const pos = nodePositions[n.id] || { x: width / 2, y: height / 2 }
       return {
         id: n.id,
         label: n.label,
-        x: Math.random() * width,
-        y: Math.random() * height,
+        comboId: `combo-${n.category}`,
+        x: pos.x,
+        y: pos.y,
         style: {
           fill: cat.bgColor,
           stroke: cat.color,
@@ -301,7 +902,7 @@ function initGraph() {
         labelCfg: {
           style: {
             fill: cat.color,
-            fontSize: 11,
+            fontSize: 10,
             fontWeight: 600,
           },
         },
@@ -311,10 +912,14 @@ function initGraph() {
       source: e.source,
       target: e.target,
     })),
+    combos,
   }
 
   graph.data(data)
   graph.render()
+
+  // ===== 自定义力导向动画：小圆在大圆内部动态运动，被约束在大圆边界内 =====
+  startForceSimulation(graph, comboCenters, comboRadiusMap, catGroups)
 
   // 点击节点
   graph.on('node:click', (evt) => {
@@ -337,6 +942,29 @@ function initGraph() {
     graph.setItemState(node, 'active', false)
   })
 
+  // 点击 combo：高亮该分类
+  graph.on('combo:click', (evt) => {
+    const combo = evt.item
+    const model = combo.getModel()
+    const catKey = model.id.replace('combo-', '')
+    if (catKey && categories.value[catKey]) {
+      filterByCategory(catKey)
+    }
+  })
+
+  // combo hover 效果
+  graph.on('combo:mouseenter', (evt) => {
+    const combo = evt.item
+    graph.setItemState(combo, 'active', true)
+  })
+
+  graph.on('combo:mouseleave', (evt) => {
+    const combo = evt.item
+    if (!activeCategory.value || combo.getModel().id !== `combo-${activeCategory.value}`) {
+      graph.setItemState(combo, 'active', false)
+    }
+  })
+
   graphRef.value = graph
 
   // 响应窗口变化
@@ -354,6 +982,7 @@ function initGraph() {
 }
 
 function destroyGraph() {
+  stopForceSimulation()
   if (resizeObserver) {
     resizeObserver.disconnect()
     resizeObserver = null
@@ -375,7 +1004,7 @@ function selectNode(nodeData) {
   const graph = graphRef.value
   if (!graph) return
 
-  // 清除所有状态
+  // 清除所有状态（包括 combo）
   graph.getNodes().forEach(n => {
     graph.setItemState(n, 'selected', false)
     graph.setItemState(n, 'inactive', false)
@@ -383,6 +1012,10 @@ function selectNode(nodeData) {
   graph.getEdges().forEach(e => {
     graph.setItemState(e, 'active', false)
     graph.setItemState(e, 'inactive', false)
+  })
+  graph.getCombos().forEach(c => {
+    graph.setItemState(c, 'active', false)
+    graph.setItemState(c, 'inactive', false)
   })
 
   // 高亮选中节点
@@ -404,6 +1037,17 @@ function selectNode(nodeData) {
     const model = n.getModel()
     if (!linkedIds.has(model.id)) {
       graph.setItemState(n, 'inactive', true)
+    }
+  })
+
+  // 高亮选中节点所属的 combo，暗化其他 combo
+  graph.getCombos().forEach(c => {
+    const comboModel = c.getModel()
+    const comboCat = comboModel.id.replace('combo-', '')
+    if (comboCat === nodeData.category) {
+      graph.setItemState(c, 'active', true)
+    } else {
+      graph.setItemState(c, 'inactive', true)
     }
   })
 
@@ -473,9 +1117,24 @@ function filterByCategory(catKey) {
         graph.setItemState(n, 'inactive', false)
       }
     })
+    // 高亮选中分类的 combo，暗化其他 combo
+    graph.getCombos().forEach(c => {
+      const comboModel = c.getModel()
+      if (comboModel.id === `combo-${activeCategory.value}`) {
+        graph.setItemState(c, 'active', true)
+        graph.setItemState(c, 'inactive', false)
+      } else {
+        graph.setItemState(c, 'inactive', true)
+        graph.setItemState(c, 'active', false)
+      }
+    })
   } else {
     graph.getNodes().forEach(n => {
       graph.setItemState(n, 'inactive', false)
+    })
+    graph.getCombos().forEach(c => {
+      graph.setItemState(c, 'inactive', false)
+      graph.setItemState(c, 'active', false)
     })
   }
 }
@@ -496,19 +1155,23 @@ function clearSearch() {
       graph.setItemState(e, 'active', false)
       graph.setItemState(e, 'inactive', false)
     })
+    graph.getCombos().forEach(c => {
+      graph.setItemState(c, 'active', false)
+      graph.setItemState(c, 'inactive', false)
+    })
   }
 }
 
 function getCategoryLabel(key) {
-  return categories[key]?.label || key
+  return categories.value[key]?.label || key
 }
 
 function getCategoryColor(key) {
-  return categories[key]?.color || '#999'
+  return categories.value[key]?.color || '#999'
 }
 
 function getCategoryBgColor(key) {
-  return categories[key]?.bgColor || '#f1f5f9'
+  return categories.value[key]?.bgColor || '#f1f5f9'
 }
 
 // ===== 编辑功能 =====
@@ -538,7 +1201,7 @@ function startCreateNode() {
   editForm.value = {
     id: newId,
     label: '',
-    category: Object.keys(categories)[0],
+    category: Object.keys(categories.value)[0],
     description: '',
     example: '',
     linksTo: [],
@@ -621,16 +1284,31 @@ function saveEdit() {
     // 同步 linksTo 到 edges
     syncLinksToEdges(newNode)
 
-    // 添加到图谱
+    // 添加到图谱（位置放在对应分类大圆内部）
     if (graph) {
-      const cat = categories[newNode.category] || { color: '#999', bgColor: '#f1f5f9' }
-      const width = containerRef.value?.offsetWidth || 800
-      const height = containerRef.value?.offsetHeight || 600
+      const cat = categories.value[newNode.category] || { color: '#999', bgColor: '#f1f5f9' }
+      // 找到对应 combo 的圆心，在大圆内随机放置
+      const combo = graph.findById(`combo-${newNode.category}`)
+      let nx = (containerRef.value?.offsetWidth || 800) / 2
+      let ny = (containerRef.value?.offsetHeight || 600) / 2
+      if (combo) {
+        const comboModel = combo.getModel()
+        const cx = comboModel.x || nx
+        const cy = comboModel.y || ny
+        const cr = comboModel.r || 100
+        // 在大圆内部随机一个位置（距圆心不超过 innerR）
+        const innerR = Math.max(20, cr - 50)
+        const angle = Math.random() * Math.PI * 2
+        const dist = Math.random() * innerR
+        nx = cx + Math.cos(angle) * dist
+        ny = cy + Math.sin(angle) * dist
+      }
       graph.addItem('node', {
         id: newNode.id,
         label: newNode.label,
-        x: width / 2 + (Math.random() - 0.5) * 100,
-        y: height / 2 + (Math.random() - 0.5) * 100,
+        comboId: `combo-${newNode.category}`,
+        x: nx,
+        y: ny,
         style: {
           fill: cat.bgColor,
           stroke: cat.color,
@@ -639,7 +1317,7 @@ function saveEdit() {
         labelCfg: {
           style: {
             fill: cat.color,
-            fontSize: 11,
+            fontSize: 10,
             fontWeight: 600,
           },
         },
@@ -665,6 +1343,15 @@ function saveEdit() {
     editForm.value = null
     showLinkPicker.value = false
     linkSearchQuery.value = ''
+
+    // 保存到后端文件
+    saveKnowledgeNode(newNode).then(result => {
+      if (result.success) {
+        console.log('节点已保存到文件:', result.message)
+      } else {
+        console.error('节点保存失败:', result.error)
+      }
+    })
   } else {
     // 编辑已有节点
     const idx = localNodes.value.findIndex(n => n.id === editForm.value.id)
@@ -684,9 +1371,10 @@ function saveEdit() {
     if (graph) {
       const node = graph.findById(updatedNode.id)
       if (node) {
-        const cat = categories[updatedNode.category] || { color: '#999', bgColor: '#f1f5f9' }
+        const cat = categories.value[updatedNode.category] || { color: '#999', bgColor: '#f1f5f9' }
         graph.updateItem(node, {
           label: updatedNode.label,
+          comboId: `combo-${updatedNode.category}`,
           style: {
             fill: cat.bgColor,
             stroke: cat.color,
@@ -694,6 +1382,7 @@ function saveEdit() {
           labelCfg: {
             style: {
               fill: cat.color,
+              fontSize: 10,
             },
           },
         })
@@ -704,6 +1393,15 @@ function saveEdit() {
     editForm.value = null
     showLinkPicker.value = false
     linkSearchQuery.value = ''
+
+    // 保存到后端文件
+    saveKnowledgeNode(updatedNode).then(result => {
+      if (result.success) {
+        console.log('节点已更新到文件:', result.message)
+      } else {
+        console.error('节点更新失败:', result.error)
+      }
+    })
   }
 }
 
@@ -817,7 +1515,12 @@ watch(() => props.visible, async (val) => {
 
         <!-- 分类筛选 -->
         <div class="category-section">
-          <div class="section-title">课程分类</div>
+          <div class="section-title-row">
+            <div class="section-title">课程分类</div>
+            <button class="add-cat-btn" @click="openAddCategory" title="添加大类">
+              <Plus :size="14" />
+            </button>
+          </div>
           <div class="category-list">
             <div
               v-for="(cat, key) in categories"
@@ -833,6 +1536,33 @@ watch(() => props.visible, async (val) => {
               <span class="cat-label">{{ cat.label }}</span>
               <span class="cat-count">{{ stats.byCategory[key] }}</span>
             </div>
+          </div>
+
+          <!-- 添加大类弹窗 -->
+          <div v-if="showAddCategory" class="add-cat-form">
+            <div class="add-cat-form-header">
+              <span>新增大类</span>
+              <button class="add-cat-close" @click="cancelAddCategory">
+                <X :size="14" />
+              </button>
+            </div>
+            <input
+              v-model="newCategoryName"
+              class="add-cat-input"
+              placeholder="分类名称（如：微服务）"
+              @keyup.enter="confirmAddCategory"
+            />
+            <div class="add-cat-colors">
+              <div
+                v-for="opt in colorOptions"
+                :key="opt.idx"
+                :class="['color-swatch', { selected: newCategoryColorIdx === opt.idx, used: opt.used }]"
+                :style="{ background: opt.color }"
+                @click="!opt.used && (newCategoryColorIdx = opt.idx)"
+                :title="opt.used ? '已被使用' : '选择此颜色'"
+              ></div>
+            </div>
+            <button class="add-cat-confirm" @click="confirmAddCategory">确认添加</button>
           </div>
         </div>
 
@@ -1282,6 +2012,132 @@ watch(() => props.visible, async (val) => {
   text-transform: uppercase;
   letter-spacing: 0.5px;
   margin-bottom: 10px;
+}
+
+.section-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.section-title-row .section-title {
+  margin-bottom: 0;
+}
+
+.add-cat-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  background: white;
+  color: #64748b;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.add-cat-btn:hover {
+  border-color: #6366f1;
+  color: #6366f1;
+  background: #eef2ff;
+}
+
+.add-cat-form {
+  margin-top: 10px;
+  padding: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.add-cat-form-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
+.add-cat-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.add-cat-close:hover {
+  background: #e2e8f0;
+  color: #64748b;
+}
+
+.add-cat-input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #1e293b;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.add-cat-input:focus {
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
+}
+
+.add-cat-colors {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.color-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  cursor: pointer;
+  border: 2px solid transparent;
+  transition: all 0.15s;
+}
+
+.color-swatch.selected {
+  border-color: #1e293b;
+  transform: scale(1.15);
+}
+
+.color-swatch.used {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.add-cat-confirm {
+  padding: 8px;
+  background: #6366f1;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.add-cat-confirm:hover {
+  background: #4f46e5;
 }
 
 .category-list {

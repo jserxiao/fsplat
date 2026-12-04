@@ -12,6 +12,14 @@ import (
 	"sync"
 )
 
+// CategoryInfo 表示一个分类的元数据
+type CategoryInfo struct {
+	Key     string `json:"key"`
+	Label   string `json:"label"`
+	Color   string `json:"color"`
+	BgColor string `json:"bgColor"`
+}
+
 //go:embed all:data
 var embeddedData embed.FS
 
@@ -22,6 +30,8 @@ type lessonStore struct {
 	exercises []Exercise
 	// 用户导入的额外数据目录
 	userDataDir string
+	// 动态分类（用户新增的）
+	customCategories []CategoryInfo
 }
 
 var store = &lessonStore{}
@@ -29,6 +39,7 @@ var store = &lessonStore{}
 // initDataStore 在启动时加载所有内置和用户导入的数据
 func initDataStore() {
 	store.userDataDir = getUserDataDir()
+	store.loadCustomCategories()
 	store.reload()
 }
 
@@ -194,6 +205,92 @@ func stripBOM(data []byte) []byte {
 	return data
 }
 
+// getCategoriesFile 返回自定义分类文件路径
+func (s *lessonStore) getCategoriesFile() string {
+	return filepath.Join(s.userDataDir, "categories.json")
+}
+
+// loadCustomCategories 加载用户自定义分类
+func (s *lessonStore) loadCustomCategories() {
+	path := s.getCategoriesFile()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	json.Unmarshal(stripBOM(data), &s.customCategories)
+	fmt.Printf("已加载 %d 个自定义分类\n", len(s.customCategories))
+}
+
+// getCustomCategories 返回用户自定义分类
+func (s *lessonStore) getCustomCategories() []CategoryInfo {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	result := make([]CategoryInfo, len(s.customCategories))
+	copy(result, s.customCategories)
+	return result
+}
+
+// saveCustomCategory 保存一个自定义分类
+func (s *lessonStore) saveCustomCategory(cat CategoryInfo) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// 检查是否已存在（同 key）
+	found := false
+	for i, c := range s.customCategories {
+		if c.Key == cat.Key {
+			s.customCategories[i] = cat
+			found = true
+			break
+		}
+	}
+	if !found {
+		s.customCategories = append(s.customCategories, cat)
+	}
+
+	// 写入文件
+	path := s.getCategoriesFile()
+	data, err := json.MarshalIndent(s.customCategories, "", "  ")
+	if err != nil {
+		return fmt.Errorf("序列化失败: %v", err)
+	}
+	if err := os.WriteFile(path, data, 0644); err != nil {
+		return fmt.Errorf("写入文件失败: %v", err)
+	}
+
+	fmt.Printf("已保存分类: %s (%s)\n", cat.Key, cat.Label)
+	return nil
+}
+
+// getCategories 返回所有分类（内置 + 自定义）
+func (s *lessonStore) getCategories() []CategoryInfo {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	// 从嵌入的 JSON 文件加载内置分类
+	builtin := s.loadBuiltinCategories()
+
+	result := make([]CategoryInfo, len(builtin))
+	copy(result, builtin)
+	result = append(result, s.customCategories...)
+	return result
+}
+
+// loadBuiltinCategories 从嵌入的 data/categories.json 加载内置分类
+func (s *lessonStore) loadBuiltinCategories() []CategoryInfo {
+	data, err := embeddedData.ReadFile("data/categories.json")
+	if err != nil {
+		fmt.Println("读取内置分类文件失败:", err)
+		return nil
+	}
+	var cats []CategoryInfo
+	if err := json.Unmarshal(stripBOM(data), &cats); err != nil {
+		fmt.Println("解析内置分类文件失败:", err)
+		return nil
+	}
+	return cats
+}
+
 // getLessons 返回所有课程（线程安全）
 func (s *lessonStore) getLessons() []Lesson {
 	s.mu.RLock()
@@ -264,6 +361,126 @@ func (s *lessonStore) importLessonsFromJSON(jsonStr string) (int, error) {
 	s.reload()
 
 	return len(items), nil
+}
+
+// saveLesson 保存或更新单个课程到用户数据目录
+// 如果该课程已存在（同 ID），则更新；否则新建
+func (s *lessonStore) saveLesson(lesson Lesson) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	lessonsDir := filepath.Join(s.userDataDir, "lessons")
+	os.MkdirAll(lessonsDir, 0755)
+
+	// 生成文件名：用分类名 + ID 简化
+	catSafe := strings.Map(func(r rune) rune {
+		if r == '/' || r == '\\' || r == ':' || r == '*' || r == '?' || r == '"' || r == '<' || r == '>' || r == '|' {
+			return '_'
+		}
+		return r
+	}, lesson.Category)
+	filename := fmt.Sprintf("%s.json", catSafe)
+	path := filepath.Join(lessonsDir, filename)
+
+	// 读取现有文件中的课程（如果文件已存在）
+	var existing []Lesson
+	if data, err := os.ReadFile(path); err == nil {
+		json.Unmarshal(stripBOM(data), &existing)
+	}
+
+	// 更新或添加
+	found := false
+	for i, l := range existing {
+		if l.ID == lesson.ID {
+			existing[i] = lesson
+			found = true
+			break
+		}
+	}
+	if !found {
+		existing = append(existing, lesson)
+	}
+
+	// 写回文件
+	fileData, err := json.MarshalIndent(existing, "", "  ")
+	if err != nil {
+		return fmt.Errorf("序列化失败: %v", err)
+	}
+	if err := os.WriteFile(path, fileData, 0644); err != nil {
+		return fmt.Errorf("写入文件失败: %v", err)
+	}
+
+	// 更新内存中的课程列表
+	updated := false
+	for i, l := range s.lessons {
+		if l.ID == lesson.ID {
+			s.lessons[i] = lesson
+			updated = true
+			break
+		}
+	}
+	if !updated {
+		s.lessons = append(s.lessons, lesson)
+	}
+
+	fmt.Printf("已保存课程: %s (分类: %s)\n", lesson.ID, lesson.Category)
+	return nil
+}
+
+// deleteLesson 删除一个课程
+func (s *lessonStore) deleteLesson(id string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	// 从内存中删除
+	found := false
+	for i, l := range s.lessons {
+		if l.ID == id {
+			s.lessons = append(s.lessons[:i], s.lessons[i+1:]...)
+			found = true
+			break
+		}
+	}
+	if !found {
+		return fmt.Errorf("课程 %s 不存在", id)
+	}
+
+	// 从用户数据文件中删除（检查所有用户 JSON 文件）
+	lessonsDir := filepath.Join(s.userDataDir, "lessons")
+	entries, _ := os.ReadDir(lessonsDir)
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		path := filepath.Join(lessonsDir, entry.Name())
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		var items []Lesson
+		if err := json.Unmarshal(stripBOM(data), &items); err != nil {
+			continue
+		}
+		modified := false
+		for i, l := range items {
+			if l.ID == id {
+				items = append(items[:i], items[i+1:]...)
+				modified = true
+				break
+			}
+		}
+		if modified {
+			if len(items) == 0 {
+				os.Remove(path)
+			} else {
+				fileData, _ := json.MarshalIndent(items, "", "  ")
+				os.WriteFile(path, fileData, 0644)
+			}
+		}
+	}
+
+	fmt.Printf("已删除课程: %s\n", id)
+	return nil
 }
 
 // importExercisesFromJSON 从 JSON 字符串导入练习

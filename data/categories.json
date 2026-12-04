@@ -1,0 +1,10 @@
+[
+  { "key": "01_data_modeling",   "label": "01 数据建模",    "color": "#e74c3c", "bgColor": "#fdf2f2" },
+  { "key": "02_concurrency",     "label": "02 并发与幂等",   "color": "#e67e22", "bgColor": "#fef5eb" },
+  { "key": "03_api_design",      "label": "03 API设计",     "color": "#2ecc71", "bgColor": "#f0fdf4" },
+  { "key": "04_auth",            "label": "04 认证与授权",   "color": "#3498db", "bgColor": "#eff6ff" },
+  { "key": "05_sql_migration",   "label": "05 SQL与迁移",   "color": "#9b59b6", "bgColor": "#faf5ff" },
+  { "key": "06_deploy",          "label": "06 部署与环境",   "color": "#1abc9c", "bgColor": "#f0fdfa" },
+  { "key": "07_observability",   "label": "07 可观测",      "color": "#f39c12", "bgColor": "#fef9e7" },
+  { "key": "08_security",        "label": "08 安全",        "color": "#8e44ad", "bgColor": "#faf5ff" }
+]
